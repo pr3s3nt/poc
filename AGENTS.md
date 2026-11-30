@@ -45,18 +45,24 @@ cloud hoặc cluster khác.
    - Chưa có: soạn nội dung issue gồm Mục tiêu, Phạm vi, Không làm, Tiêu chí nghiệm
      thu, Giai đoạn rồi gửi người dùng duyệt. Chỉ tạo issue và bắt đầu làm sau khi
      người dùng đồng ý; đổi nội dung issue về sau cũng cần người dùng đồng ý.
-2. Trong khi code, chỉ chạy unit test và integration test của vùng bị thay đổi,
-   không chạy cả bộ. Xong mỗi giai đoạn: commit task-only, push, rồi comment commit
-   SHA, đã làm, đã kiểm tra và việc còn lại/trở ngại.
-3. Xong tính năng có giao diện: chạy stack Docker riêng, mở bằng link
-   `<tinh-nang>.<domain>` qua Tailscale và kiểm tra theo
+2. Mặc định hoàn thiện tính năng rồi chạy kiểm tra theo bảng Validation. Chỉ
+   thử sớm khi kết quả quyết định cách thực hiện phần còn lại. Cuối giai đoạn
+   commit, push và ghi SHA, tiến độ, kiểm tra đã chạy và phần còn lại vào issue.
+   Có thể tiếp tục làm trong khi CI chạy nền.
+3. Với UI, chạy stack Docker riêng và kiểm tra link Tailscale trên browser theo
    [runbook](orchestrator_docs/operations/tailscale-handoff.md#bản-thử-của-tính-năng).
-4. Xong tính năng, chạy test full. Trong thời gian Product CI còn đỏ, không chờ CI:
-   test full là chạy test trên cụm kind theo [runbook](orchestrator_docs/operations/kind.md),
-   và người dùng cho phép việc này trong namespace riêng, dọn sạch sau khi chạy. Khi
-   test pass, báo cáo người dùng kết quả và link để nghiệm thu, rồi dừng. Có commit
-   mới sau đó thì chạy lại test full trước khi merge. Link chứa IP Tailscale nên
-   chỉ gửi trong báo cáo, không ghi vào issue public.
+   Chuẩn bị dữ liệu, cấu hình, quyền và trạng thái ban đầu để người dùng mở đúng
+   màn hình và thực hiện ngay thao tác chính. Ví dụ promote cần release Staging
+   đã deploy thành công, Production đủ điều kiện và nút Promote dùng được.
+   Dùng dữ liệu riêng khi chạy thử hoặc khôi phục trạng thái sẵn sàng sau đó.
+   Bàn giao link, thao tác và kết quả mong đợi. Link nội bộ chỉ gửi người dùng.
+4. Chạy test theo vùng ảnh hưởng và thử luồng nghiệm thu. Khi thay đổi rộng
+   hoặc chưa xác định được ảnh hưởng, chạy bộ đầy đủ trên bản dự kiến merge.
+   Khi Product CI còn đỏ, dùng [runbook kind](orchestrator_docs/operations/kind.md)
+   cho lượt đầy đủ trong namespace riêng và dọn sau khi chạy. Với commit mới,
+   đánh giá lại diff và chạy phần chịu ảnh hưởng. Dùng lại kết quả local/CI
+   khi mã, phụ thuộc, cấu hình và điều kiện kiểm tra tương ứng còn khớp.
+   Báo kết quả, giới hạn và chờ người dùng nghiệm thu.
 5. Chỉ sau khi người dùng nghiệm thu mới merge vào `main`, rồi xóa nhánh feature
    cả local lẫn remote và dừng stack local của tính năng. Không ghi `Closes`/`Fixes`
    trong commit hoặc PR để issue không tự đóng khi merge; dùng `Refs #N`. PR không
@@ -206,14 +212,22 @@ lên staging/Kubernetes/cloud; tiếp tục áp dụng quyền external và owne
 
 Chạy validation tương ứng với phạm vi thay đổi:
 
-| Scope | Minimum validation |
-|---|---|
-| Documentation | `python3 scripts/check_docs.py` và `git diff --check` |
-| Go backend/product | `cd backend && go test ./... && go build ./...` |
-| Web Console | `cd frontend && npm run typecheck && npm run lint && npm test && npm run build` |
-| Shell | `bash -n <changed scripts>` |
-| PlantUML | checker tài liệu; CI yêu cầu PlantUML |
-| Renamed path/ID | Search toàn repository để tìm stale references |
+| Phạm vi | Kiểm tra phù hợp | Tự động trên GitHub |
+|---|---|---|
+| Logic Go | Unit test package liên quan và build | Job backend chạy Go suite, build, vet |
+| Adapter, persistence, schema | Integration với dependency thật. Khi đổi schema chạy guard và test upgrade theo ADR-027 | Backend dùng PostgreSQL, Redis, Terraform và migration guard |
+| Contract, xử lý đồng thời | Conformance hoặc race test trên package liên quan | Backend chạy race trên các package đã chọn |
+| Console | Vitest unit/component liên quan, typecheck, lint, build và thử thao tác UI | Frontend chạy toàn bộ các bước tĩnh và Vitest |
+| Bootstrap, helper E2E | Unit test package và kiểm tra entrypoint | Job bootstrap |
+| Luồng xuyên UI/backend | Chạy browser E2E theo scenario của use case | Agent chạy theo scope |
+| Sau deploy | Smoke test luồng chính qua link của bản triển khai | Agent kiểm tra theo bước 6 |
+| Tài liệu, sơ đồ | `python3 scripts/check_docs.py`, `git diff --check` | Documentation kiểm tra cả PlantUML |
+| Shell, đổi tên path/ID | `bash -n` cho script đổi, tìm tham chiếu cũ trong repo | Agent kiểm tra theo diff |
+
+CI tính toàn bộ diff của PR với nhánh đích hoặc của nhánh riêng với main.
+Docs-only chạy Documentation. Frontend-only chạy frontend và Documentation
+(checker kiểm tra cả đường dẫn nguồn). Thay đổi hỗn hợp lấy hợp các job liên quan.
+File dùng chung hoặc chưa phân loại và push main chạy đầy đủ các job CI.
 
 Test làm thay đổi database, Kubernetes hoặc cloud chỉ chạy khi môi trường có sẵn
 và external mutation đã được cho phép.
