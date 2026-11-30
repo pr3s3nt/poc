@@ -347,7 +347,7 @@ func (s *Service) previewInWithSource(ctx context.Context, st persistence.Store,
 		if len(drafts) != 0 || deliveryPending || catalogPending || definitionsPending {
 			return Preview{}, &PromotionError{Reason: "PRODUCTION_PENDING_CHANGES"}
 		}
-		release, pending, err = promotionDrafts(ctx, st, s.workloads.Bound(st), appKey, env, set, desired, source)
+		release, pending, err = promotionDrafts(ctx, st, s.workloads.Bound(st), appKey, env, set, desired, typeMap, source)
 		if err != nil {
 			return Preview{}, err
 		}

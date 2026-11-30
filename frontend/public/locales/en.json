@@ -4475,5 +4475,6 @@
   "promotion.target": "Production target",
   "promotion.reason.PRODUCTION_TARGET_REQUIRED": "A Production cluster or namespace could not be resolved.",
   "promotion.running": "Running release {id}",
-  "promotion.historyEmpty": "No releases yet."
+  "promotion.historyEmpty": "No releases yet.",
+  "promotion.reason.PRODUCTION_INPUTS_REQUIRED": "Add or correct the following Production settings. For PROMOTION_…_RESOURCES variables, enter JSON keyed by resource alias."
 }

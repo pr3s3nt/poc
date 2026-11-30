@@ -4475,5 +4475,6 @@
   "promotion.target": "Đích Production",
   "promotion.reason.PRODUCTION_TARGET_REQUIRED": "Chưa xác định được cụm hoặc namespace Production.",
   "promotion.running": "Bản đang chạy {id}",
-  "promotion.historyEmpty": "Chưa có bản phát hành."
+  "promotion.historyEmpty": "Chưa có bản phát hành.",
+  "promotion.reason.PRODUCTION_INPUTS_REQUIRED": "Bổ sung hoặc sửa các mục sau trong Cấu hình Production. Với khóa PROMOTION_…_RESOURCES, nhập JSON theo alias tài nguyên."
 }

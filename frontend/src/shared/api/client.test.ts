@@ -129,3 +129,12 @@ it('maps the resource deletion codes to specific Vietnamese text and keeps only 
   expect(unknown.message).toBe(errorMessages.CLEANUP_REFUSED);
   expect(unknown.message).not.toContain('hunter2');
 });
+
+it('shows production configuration field names from promotion errors', () => {
+  const error = new ApiError(422, 'PROMOTION_BLOCKED', undefined, { reason: 'PRODUCTION_INPUTS_REQUIRED' }, [
+    'KC_HOSTNAME', 'PROMOTION_keycloak_RESOURCES.db', 'unsafe value with spaces',
+  ]);
+  expect(error.message).toContain('KC_HOSTNAME');
+  expect(error.message).toContain('PROMOTION_keycloak_RESOURCES.db');
+  expect(error.message).not.toContain('unsafe value');
+});

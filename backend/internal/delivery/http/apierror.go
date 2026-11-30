@@ -237,6 +237,7 @@ var safeBundleFile = regexp.MustCompile(`^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+){0,7}
 
 // technicalID bounds a registered resource Type key echoed as a param: lowercase
 // letters, digits and hyphens, at most 63 characters (the public ID rule).
+var promotionField = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,256}$`)
 var technicalID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 // Planner enums allowed as params; the server defines them.
@@ -249,7 +250,7 @@ var (
 	}
 	trustedReasons = map[string]bool{
 		"INVALID_SOURCE": true, "NO_CURRENT_RELEASE": true, "IMAGE_DIGEST_REQUIRED": true,
-		"WORKLOAD_CONFIGURATION": true, "PRODUCTION_CONFIGURATION": true, "PRODUCTION_PENDING_CHANGES": true, "PRODUCTION_TARGET_REQUIRED": true,
+		"WORKLOAD_CONFIGURATION": true, "PRODUCTION_CONFIGURATION": true, "PRODUCTION_INPUTS_REQUIRED": true, "PRODUCTION_PENDING_CHANGES": true, "PRODUCTION_TARGET_REQUIRED": true,
 		planning.ReasonWorkloadExists: true, planning.ReasonWorkloadNotCurrent: true, planning.ReasonBeforeMismatch: true,
 		planning.ReasonUnconfigured:     true,
 		planning.ReasonStorageImmutable: true, planning.ReasonRendererNoMatch: true, planning.ReasonRendererAmbiguous: true, planning.ReasonRendererUnavailable: true,
@@ -284,9 +285,6 @@ func safeParams(in map[string]string) map[string]string {
 	}
 	if v, ok := in["reason"]; ok && trustedReasons[v] {
 		out["reason"] = v
-	}
-	if v := in["configKey"]; technicalID.MatchString(v) && len(v) <= 128 {
-		out["configKey"] = v
 	}
 	if v, ok := in["file"]; ok && safeBundleFile.MatchString(v) && len(v) <= 256 {
 		out["file"] = v

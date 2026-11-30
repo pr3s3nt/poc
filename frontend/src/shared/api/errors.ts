@@ -115,7 +115,7 @@ export const cleanupReasonLabels: Readonly<Record<CleanupReason, string>> = Obje
   METADATA_SYNC_PENDING: t('shared.errors.synchronizationOfTheResourcesState'),
   INFRASTRUCTURE_UNAVAILABLE: t('shared.errors.theStateServiceModulesCredentials'),
 });
-const promotionReasons = ['INVALID_SOURCE', 'NO_CURRENT_RELEASE', 'IMAGE_DIGEST_REQUIRED', 'WORKLOAD_CONFIGURATION', 'PRODUCTION_CONFIGURATION', 'PRODUCTION_PENDING_CHANGES', 'PRODUCTION_TARGET_REQUIRED'] as const;
+const promotionReasons = ['INVALID_SOURCE', 'NO_CURRENT_RELEASE', 'IMAGE_DIGEST_REQUIRED', 'WORKLOAD_CONFIGURATION', 'PRODUCTION_CONFIGURATION', 'PRODUCTION_INPUTS_REQUIRED', 'PRODUCTION_PENDING_CHANGES', 'PRODUCTION_TARGET_REQUIRED'] as const;
 
 export interface ErrorParams { promotionReason?: typeof promotionReasons[number]; configKey?: string; stage?: PlannerStage; reason?: PlannerReason; cleanupReason?: CleanupReason; resourceType?: string; file?: string }
 
