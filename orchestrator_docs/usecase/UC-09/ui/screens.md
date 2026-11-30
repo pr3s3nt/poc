@@ -150,3 +150,10 @@ Environment operation banner summarizes this same progress with a detail link.
 Recovery shows prior heartbeat before confirmation, then a concise conclusion
 and required action plus a collapsible, readable-by-all check list. Preserve
 current shell/components, VI/EN catalogs and existing permissions.
+
+## Lịch sử phát hành (#105)
+
+Lịch sử triển khai có mục Lịch sử phát hành của toàn môi trường. Staging hiển
+thị các bản thành công có snapshot và thao tác đưa lên Production. Production
+hiển thị kết quả và liên kết chính xác về lần deploy nguồn. Thao tác ở Staging
+cũng có cạnh bản đang chạy trên trang Application khi xác định được bản đó.

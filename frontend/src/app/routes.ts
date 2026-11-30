@@ -19,7 +19,7 @@ export type Route =
   | { name: 'cd-providers' }
   | { name: 'effectiveness'; application?: string; workload?: string; days?: EffectivenessDays }
   | { name: 'create-application' }
-  | { name: 'application'; applicationId: string; environment?: 'staging' | 'production' }
+  | { name: 'application'; applicationId: string; environment?: 'staging' | 'production'; promotionSource?: string }
   | { name: 'observability'; applicationId: string; environment: 'staging' | 'production'; tab: 'logs' | 'metrics'; query?: TelemetryRouteQuery }
   | { name: 'settings'; applicationId: string; environment?: 'staging' | 'production' }
   | { name: 'workload'; applicationId: string; environment: 'staging' | 'production'; workloadId?: string; template?: string }
@@ -98,8 +98,10 @@ export function parseRoute(path = window.location.pathname): Route {
   if (deployments?.[1] && deployments[2]) return { name: 'deployments', applicationId: decodeURIComponent(deployments[1]), environment: deployments[2] as 'staging' | 'production' };
   const match = relative.match(/^\/applications\/([^/]+)$/);
   const applicationId = match?.[1];
-  const homeEnvironment = new URLSearchParams(search).get('environment');
-  return applicationId ? { name: 'application', applicationId: decodeURIComponent(applicationId), ...(homeEnvironment === 'staging' || homeEnvironment === 'production' ? { environment: homeEnvironment } : {}) } : { name: 'applications' };
+  const homeQuery = new URLSearchParams(search);
+  const homeEnvironment = homeQuery.get('environment');
+  const promotionSource = homeQuery.get('promotionSource');
+  return applicationId ? { name: 'application', applicationId: decodeURIComponent(applicationId), ...(homeEnvironment === 'staging' || homeEnvironment === 'production' ? { environment: homeEnvironment } : {}), ...(homeEnvironment === 'production' && promotionSource ? { promotionSource } : {}) } : { name: 'applications' };
 }
 
 export function href(route: Route): string {
@@ -133,7 +135,7 @@ export function href(route: Route): string {
       return `${base}/platform/effectiveness${text ? `?${text}` : ''}`;
     }
     case 'create-application': return `${base}/applications/new`;
-    case 'application': return `${base}/applications/${encodeURIComponent(route.applicationId)}${route.environment ? `?environment=${route.environment}` : ''}`;
+    case 'application': return `${base}/applications/${encodeURIComponent(route.applicationId)}${route.environment ? `?environment=${route.environment}` : ''}${route.environment === 'production' && route.promotionSource ? `&promotionSource=${encodeURIComponent(route.promotionSource)}` : ''}`;
     case 'observability': {
       const query = new URLSearchParams({ tab: route.tab });
       for (const [key, value] of Object.entries(route.query ?? {})) if (value) query.set(key, value);

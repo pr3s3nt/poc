@@ -684,3 +684,21 @@ it('explains each ordering edge and names the consumers a failed provider held b
   expect(screen.getByRole('heading', { name: 'Chỉ được chọn, không có thứ tự thực thi' })).toBeInTheDocument();
   expect(detailEntries()).not.toMatch(/hvs\.|dial tcp|10\.0\.0\.9/);
 });
+
+it('opens Production preview for the selected successful Staging release', async () => {
+  const selected = '87c66d72-a50d-42c8-9ce0-6e700caf90a5';
+  const fetcher = vi.fn(async (input: string | URL | Request) => String(input).endsWith('/operations')
+    ? Response.json({ operations: [
+      { id: 'failed', kind: 'DEPLOY', status: 'FAILED' },
+      { id: selected, kind: 'DEPLOY', status: 'SUCCEEDED', successfulRelease: true },
+    ] })
+    : Response.json({ deployments: [] }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<DeploymentHistoryPage application={application} environment="staging" />);
+  const summary = screen.getByText('Lịch sử phát hành');
+  await userEvent.setup().click(summary);
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Đưa lên Production' }));
+  const params = new URLSearchParams(window.location.search);
+  expect(params.get('environment')).toBe('production');
+  expect(params.get('promotionSource')).toBe(selected);
+});

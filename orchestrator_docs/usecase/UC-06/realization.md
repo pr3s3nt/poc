@@ -282,3 +282,10 @@ verifier observes Gateway admission before render, while the template renderer o
 HTTPRoute construction and the platform guard owns intent validation. CD and
 inventory own publication/pruning; reservations remain in the existing store.
 See the [shared sequence](../../architecture/contracts/namespace-template-routes.md#collaboration).
+
+## Đưa bản Staging lên Production (#105)
+
+Preview đọc Deployment Set từ operation Staging được chọn và lập bộ thay đổi
+trên cùng snapshot đọc với Production. Bộ thay đổi tồn tại trong Preview,
+không ghi bản nháp. Deploy lập lại bộ thay đổi và so token trước khi lấy
+claim Production. Operation ghi ID nguồn để truy vết.

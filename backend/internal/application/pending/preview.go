@@ -7,6 +7,7 @@ import (
 	"fmt"
 	catalogapp "orchestrator/internal/application/catalogrelease"
 	catalogdomain "orchestrator/internal/domain/catalogrelease"
+	"slices"
 	"sort"
 	"strings"
 
@@ -34,12 +35,19 @@ import (
 var ErrStalePreview = errors.New("pending: preview is stale; preview changes again")
 var ErrInvalid = errors.New("pending: invalid desired configuration")
 
+type PromotionImage struct {
+	Container string `json:"container"`
+	Before    string `json:"before,omitempty"`
+	After     string `json:"after,omitempty"`
+}
+
 type Change struct {
-	Rendering  resource.RenderingSelection `json:"rendering"`
-	WorkloadID string                      `json:"workloadId"`
-	Action     domain.Action               `json:"action"`
-	Delta      domain.DeltaDocument        `json:"delta"`
-	Resources  planning.Classification     `json:"resources"`
+	PromotionImages []PromotionImage            `json:"promotionImages,omitempty"`
+	Rendering       resource.RenderingSelection `json:"rendering"`
+	WorkloadID      string                      `json:"workloadId"`
+	Action          domain.Action               `json:"action"`
+	Delta           domain.DeltaDocument        `json:"delta"`
+	Resources       planning.Classification     `json:"resources"`
 	// ResourceIntents is the safe resource projection (UC-05 BR-10): no
 	// params, resolved inputs, secret or state reference.
 	ResourceIntents []planning.ResourceIntent `json:"resourceIntents"`
@@ -90,6 +98,8 @@ func newerDefinitions(ctx context.Context, st persistence.Store, org string, def
 }
 
 type Preview struct {
+	SourceOperationID             string `json:"sourceOperationId,omitempty"`
+	promotionDrafts               map[string]environment.WorkloadDraft
 	DefinitionRevision            int64                                  `json:"definitionRevision"`
 	DefinitionsPending            bool                                   `json:"definitionsPending"`
 	NewerDefinitions              []NewerDefinition                      `json:"newerDefinitions,omitempty"`
@@ -176,10 +186,21 @@ func (s *Service) SetImageRegistryHost(host string) { s.imageRegistryHost = host
 // resource intents are all read through the same view; nothing is read from the
 // outer store while planning. Nothing is written.
 func (s *Service) Preview(ctx context.Context, appKey, envKey string) (Preview, error) {
+	return s.preview(ctx, appKey, envKey, "")
+}
+
+func (s *Service) PreviewPromotion(ctx context.Context, appKey, source string) (Preview, error) {
+	if source == "" {
+		return Preview{}, &PromotionError{Reason: "INVALID_SOURCE"}
+	}
+	return s.preview(ctx, appKey, "production", source)
+}
+
+func (s *Service) preview(ctx context.Context, appKey, envKey, source string) (Preview, error) {
 	var out Preview
 	err := s.store.ReadSnapshot(ctx, func(ctx context.Context, view persistence.Store) error {
 		var err error
-		out, err = s.previewIn(ctx, view, appKey, envKey, false)
+		out, err = s.previewInWithSource(ctx, view, appKey, envKey, false, source)
 		return err
 	})
 	if err != nil {
@@ -211,6 +232,10 @@ func (s *Service) Preview(ctx context.Context, appKey, envKey string) (Preview, 
 // desired state is planned, including the unchanged ones (diagnostics need the
 // whole desired state, Preview only the delta).
 func (s *Service) previewIn(ctx context.Context, st persistence.Store, appKey, envKey string, all bool) (Preview, error) {
+	return s.previewInWithSource(ctx, st, appKey, envKey, all, "")
+}
+
+func (s *Service) previewInWithSource(ctx context.Context, st persistence.Store, appKey, envKey string, all bool, source string) (Preview, error) {
 	app, err := st.GetApplication(ctx, appKey)
 	if err != nil {
 		return Preview{}, err
@@ -313,9 +338,19 @@ func (s *Service) previewIn(ctx context.Context, st persistence.Store, appKey, e
 	}
 	catalog := planning.Catalog{DefinitionSelectionRevision: definitionSelection.Revision, ReleaseSelection: catalogBinding.Desired, ReleasePin: releasePin, Types: typeMap, Definitions: definitions, Accounts: accounts, TemplateSources: templateSources}
 
+	var release ReleaseSnapshot
 	pending := map[string]environment.WorkloadDraft{}
 	for _, draft := range drafts {
 		pending[draft.WorkloadID] = draft
+	}
+	if source != "" {
+		if len(drafts) != 0 || deliveryPending || catalogPending || definitionsPending {
+			return Preview{}, &PromotionError{Reason: "PRODUCTION_PENDING_CHANGES"}
+		}
+		release, pending, err = promotionDrafts(ctx, st, s.workloads.Bound(st), appKey, env, set, desired, source)
+		if err != nil {
+			return Preview{}, err
+		}
 	}
 	for id, module := range set.Document.Modules {
 		if _, exists := pending[id]; exists {
@@ -376,6 +411,10 @@ func (s *Service) previewIn(ctx context.Context, st persistence.Store, appKey, e
 	preview := Preview{DefinitionRevision: definitionSelection.Revision, DefinitionsPending: definitionsPending, NewerDefinitions: newer, DefinitionSnapshots: append([]resource.Definition{}, definitions...), DesiredCatalog: catalogBinding.Desired, AppliedCatalog: catalogBinding.Applied, CatalogPin: releasePin, CatalogRevision: catalogBinding.Revision, CatalogPending: catalogPending, DeliveryTransfer: transferRequired, DeliveryPending: deliveryPending, DeliveryBindingPin: deliveryPin, ApplicationKey: appKey, EnvironmentKey: envKey, BaseSetID: set.ID, BaseVersion: env.Version, DraftVersion: env.DraftVersion, ConfigRevisionID: scope.DesiredRevisionID,
 		DesiredDelivery: env.DesiredDelivery.Effective(), AppliedDelivery: env.AppliedDelivery.Effective(), DeliveryConfigurationRevision: env.DeliveryConfigRevision, ConfigVersion: scope.Version, Binding: env.Binding(), SecretStoreKey: env.SecretStoreKey, Changes: []Change{}, previous: reviewBaselines}
 	preview.DeliveryPolicyOnly = policyOnly
+	if source != "" {
+		preview.SourceOperationID = release.OperationID
+		preview.promotionDrafts = pending
+	}
 	if transferRequired || policyOnly {
 		preview.DeliveryUnits, err = deliveryapp.TransferPreview(ctx, st, app.OrganizationKey, env, set.Document.ModuleIDs())
 		if err != nil {
@@ -390,6 +429,18 @@ func (s *Service) previewIn(ctx context.Context, st persistence.Store, appKey, e
 	}
 	preview.RunID = "pending-" + pinHash[:16]
 	base := set.Document
+	validator := s.workloads.Bound(st)
+	if source != "" {
+		overlay := promotionDraftView{Store: st, drafts: pending}
+		var view persistence.Store = overlay
+		if repo, ok := st.(persistence.TemplateSourceRepository); ok {
+			view = struct {
+				promotionDraftView
+				persistence.TemplateSourceRepository
+			}{overlay, repo}
+		}
+		validator = s.workloads.Bound(view)
+	}
 	for _, id := range ordered {
 		draft := pending[id]
 		var before, after *workloadspec.Document
@@ -404,7 +455,7 @@ func (s *Service) previewIn(ctx context.Context, st persistence.Store, appKey, e
 			}
 		}
 		if draft.State == environment.DraftUpsert {
-			if err := s.workloads.Bound(st).ValidateImport(ctx, appKey, envKey, draft.Workload); err != nil {
+			if err := validator.ValidateImport(ctx, appKey, envKey, draft.Workload); err != nil {
 				return Preview{}, err
 			}
 			after, err = workloadspec.FromMap(draft.Workload)
@@ -463,6 +514,15 @@ func (s *Service) previewIn(ctx context.Context, st persistence.Store, appKey, e
 			}
 		}
 		change := Change{Rendering: plan.Rendering[id], WorkloadID: id, Action: action, Delta: plan.Delta, Resources: plan.Classification, ResourceIntents: plan.ResourceIntents(baselines.Reader()), Placements: plan.PlacementList(), PlanHash: plan.PlanHash}
+		if source != "" {
+			change.PromotionImages = promotionImages(before, after)
+			change.Delta = domain.DeltaDocument{} // promotion projects actions, pins and images only
+			if after != nil && !slices.ContainsFunc(change.Placements, func(target planning.Placement) bool {
+				return target.Source == planning.PlacementWorkloadReference && target.Cluster != "" && target.Namespace != ""
+			}) {
+				return Preview{}, &PromotionError{Reason: "PRODUCTION_TARGET_REQUIRED"}
+			}
+		}
 		if desired, ok := plan.Endpoints[id]; ok {
 			if err := checkEndpoint(ctx, st, endpoint.Owner{Organization: app.OrganizationKey, Application: appKey, Environment: envKey, Generation: env.TargetGeneration, Workload: id}, desired); err != nil {
 				return Preview{}, publicPlanningError(id, err)
@@ -486,6 +546,9 @@ func (s *Service) previewIn(ctx context.Context, st persistence.Store, appKey, e
 		preview.lastPlan = &final
 	}
 	preview.Token, err = canon.Hash(preview)
+	if err == nil && source != "" {
+		preview.Token, err = canon.Hash([]string{preview.Token, release.Digest})
+	}
 	return preview, err
 }
 

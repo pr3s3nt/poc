@@ -43,14 +43,25 @@ func (s *Service) Deploy(ctx context.Context, appKey, envKey, actor, token strin
 }
 
 func (s *Service) DeployWithReview(ctx context.Context, appKey, envKey, actor, token, reviewRequestID string) (DeployReport, error) {
+	return s.deploy(ctx, appKey, envKey, actor, token, reviewRequestID, "")
+}
+
+func (s *Service) DeployPromotion(ctx context.Context, appKey, actor, token, reviewRequestID, source string) (DeployReport, error) {
+	if !ids.ValidUUID(source) || !ids.ValidUUID(reviewRequestID) {
+		return DeployReport{}, &PromotionError{Reason: "INVALID_SOURCE"}
+	}
+	return s.deploy(ctx, appKey, "production", actor, token, reviewRequestID, source)
+}
+
+func (s *Service) deploy(ctx context.Context, appKey, envKey, actor, token, reviewRequestID, source string) (DeployReport, error) {
 	if reviewRequestID != "" && !ids.ValidUUID(reviewRequestID) {
 		return DeployReport{}, ErrInvalid
 	}
-	preview, err := s.Preview(ctx, appKey, envKey)
+	preview, err := s.preview(ctx, appKey, envKey, source)
 	if err != nil {
 		return DeployReport{}, err
 	}
-	if token == "" || token != preview.Token {
+	if token == "" || token != preview.Token || (source != "" && len(preview.Changes) == 0) {
 		return DeployReport{}, ErrStalePreview
 	}
 	if s.deployer == nil {
@@ -59,6 +70,10 @@ func (s *Service) DeployWithReview(ctx context.Context, appKey, envKey, actor, t
 	app, err := s.store.GetApplication(ctx, appKey)
 	if err != nil {
 		return DeployReport{}, err
+	}
+	detail := map[string]any{"changes": len(preview.Changes)}
+	if source != "" {
+		detail["promotionSourceOperationId"] = preview.SourceOperationID
 	}
 	lease, err := s.operations().Begin(ctx, envops.Claim{
 		ApplicationKey: appKey, EnvironmentKey: envKey, Kind: environment.OpDeploy,
@@ -72,7 +87,7 @@ func (s *Service) DeployWithReview(ctx context.Context, appKey, envKey, actor, t
 			CheckBinding: true, Binding: preview.Binding,
 			CheckStore: true, SecretStoreKey: preview.SecretStoreKey,
 		},
-		Detail: map[string]any{"changes": len(preview.Changes)},
+		Detail: detail,
 	})
 	if errors.Is(err, persistence.ErrVersionConflict) {
 		return DeployReport{}, ErrStalePreview
@@ -114,7 +129,8 @@ func (s *Service) DeployWithReview(ctx context.Context, appKey, envKey, actor, t
 		var snapshot ReleaseSnapshot
 		snapshot, err = s.captureRelease(lease.Ctx, lease.Operation.ID, preview)
 		if err == nil {
-			err = lease.Stage("RELEASE_READY", map[string]any{"releaseSnapshot": snapshot})
+			detail["releaseSnapshot"] = snapshot
+			err = lease.Stage("RELEASE_READY", detail)
 		}
 	}
 
@@ -284,10 +300,15 @@ func (s *Service) deployChanges(lease *envops.Lease, ctx context.Context, orgKey
 		if draftErr != nil && !isNotFound(draftErr) {
 			return report, draftErr
 		}
-		if draftErr == nil && draft.State == environment.DraftUpsert {
+		if preview.SourceOperationID != "" {
+			if draftErr == nil {
+				return report, ErrStalePreview
+			}
+			after = preview.promotionDrafts[change.WorkloadID].Workload
+		} else if draftErr == nil && draft.State == environment.DraftUpsert {
 			after = draft.Workload
 		}
-		if draftErr != nil && change.Action != domain.ActionRemove {
+		if preview.SourceOperationID == "" && draftErr != nil && change.Action != domain.ActionRemove {
 			after = before
 		}
 		result, deployErr := s.deployer.DeployWorkload(ctx, appsvc.DeployCommand{
@@ -298,7 +319,7 @@ func (s *Service) deployChanges(lease *envops.Lease, ctx context.Context, orgKey
 			ExpectedPlanHash: change.PlanHash,
 			ConfigRevisionID: preview.ConfigRevisionID,
 			InBatch:          true,
-			AcceptLiterals:   draftErr == nil && draft.State == environment.DraftUpsert,
+			AcceptLiterals:   preview.SourceOperationID != "" || (draftErr == nil && draft.State == environment.DraftUpsert),
 		})
 		if deployErr != nil {
 			report.Results = append(report.Results, WorkloadResult{WorkloadID: change.WorkloadID, Action: change.Action, Status: "FAILED", Error: publicDeployError(deployErr), ErrorCode: appsvc.FailureCode(publicDeployError(deployErr))})

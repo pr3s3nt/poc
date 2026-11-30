@@ -526,3 +526,19 @@ cluster/account pins; preserve PREEXISTING ownership and legacy existing-gateway
 revisions. Echo performs metadata transformation only. Real Gateway admission
 checks remain before workload rendering/publication; cluster authentication
 continues through the dedicated existing-cluster driver and Driver Account.
+
+## Đưa bản Staging lên Production — issue #105
+
+- Nguồn là một lần deploy toàn Environment Staging đã thành công của cùng
+  Application. Snapshot và Deployment Set bất biến xác định bản đã chọn.
+  Một lần deploy mới trên Staging không đổi nguồn của Preview đã mở.
+- Preview Production dùng Definition và cấu hình riêng của Production. Hiển thị
+  workload thêm, sửa, gỡ và cluster/namespace được phân giải. Chặn khi thiếu
+  bằng chứng về image digest, thiếu đích hợp lệ hoặc xung đột cấu hình.
+- Xác nhận dùng quy trình admission và Deploy Production. Kiểm tra lại nguồn
+  và các pin của Preview trước khi thực thi. Lịch sử Production giữ ID lần
+  deploy Staging làm nguồn và hiển thị kết quả thực tế.
+- Workload mới đọc biến và secret theo tên khóa được khai báo trong Settings
+  của Production. Giá trị riêng của Staging phải được chuyển thành tham chiếu
+  trước khi có thể đưa bản đó lên. Preview chỉ đọc và có thể chạy lại sau khi
+  bổ sung khóa còn thiếu.
