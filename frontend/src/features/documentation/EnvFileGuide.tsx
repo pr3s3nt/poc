@@ -3,7 +3,7 @@ import { ArticleSection } from './ArticleSection';
 
 const literalExample = [
   'LOG_LEVEL=info',
-  'APP_NAME="Demo API"',
+  'ACCEPTANCE_CONFIG=acceptance-config-ok',
   'PORT=8080',
   'CONTACT=@@team.example',
 ].join('\n');
