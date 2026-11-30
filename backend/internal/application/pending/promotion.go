@@ -2,6 +2,7 @@ package pending
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"sort"
 	"strings"
@@ -113,6 +114,8 @@ func promotionDrafts(ctx context.Context, st persistence.Store, workloads *workl
 		if err != nil {
 			return ReleaseSnapshot{}, nil, err
 		}
+		computeKey := "PROMOTION_" + strings.ReplaceAll(id, "-", "_") + "_COMPUTE"
+		inputs.compute(computeKey, merged.Spec.Containers)
 		if len(inputs.problems) != 0 {
 			continue
 		}
@@ -125,6 +128,10 @@ func promotionDrafts(ctx context.Context, st persistence.Store, workloads *workl
 		}
 		raw, _, err = workloads.ResolveDefaults(ctx, app, target.Key, raw)
 		if err != nil {
+			if _, configured := config.Entries[computeKey]; configured && errors.Is(err, environment.ErrExecution) {
+				inputs.require(computeKey)
+				continue
+			}
 			return ReleaseSnapshot{}, nil, &PromotionError{Reason: "WORKLOAD_CONFIGURATION"}
 		}
 		drafts[id] = environment.WorkloadDraft{ApplicationKey: app, EnvironmentKey: target.Key, WorkloadID: id, State: environment.DraftUpsert, Workload: raw}

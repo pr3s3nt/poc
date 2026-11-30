@@ -106,3 +106,33 @@ func TestPromotionReplacesStagingResourceParametersAndLiterals(t *testing.T) {
 		t.Fatalf("invalid inputs = %+v", failure)
 	}
 }
+
+func TestPromotionRejectsInvalidComputeInputs(t *testing.T) {
+	const key = "PROMOTION_worker_COMPUTE"
+	tests := []struct{ label, value, field string }{
+		{"invalid quantity", `{"main":{"limits":{"memory":"lots"}}}`, key + ".main"},
+		{"limit below request", `{"main":{"requests":{"memory":"2Gi"},"limits":{"memory":"512Mi"}}}`, key + ".main"},
+		{"unknown container", `{"other":{"limits":{"memory":"2Gi"}}}`, key + ".other"},
+		{"unknown field", `{"main":{"limits":{"mem":"2Gi"}}}`, key},
+		{"trailing document", `{"main":{"limits":{"memory":"2Gi"}}} {}`, key},
+	}
+	for _, test := range tests {
+		t.Run(test.label, func(t *testing.T) {
+			inputs := promotionConfiguration{
+				revision: configuration.Revision{Entries: map[string]configuration.Entry{key: {
+					Kind: configuration.Variable, Value: test.value,
+				}}},
+				problems: map[string]struct{}{},
+			}
+			containers := map[string]environment.Container{"main": {}}
+			inputs.compute(key, containers)
+			var failure *PromotionError
+			if !errors.As(inputs.err(), &failure) || !slices.Equal(failure.References, []string{test.field}) {
+				t.Fatalf("incorrect compute diagnostics: %+v", failure)
+			}
+			if containers["main"].Resources != nil {
+				t.Fatal("invalid override changed candidate resources")
+			}
+		})
+	}
+}
