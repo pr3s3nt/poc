@@ -2,17 +2,19 @@ name: Product CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
 
 permissions:
   contents: read
 
 concurrency:
-  group: product-ci-${{ github.event_name }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'latest' }}
+  group: product-ci-${{ github.event.action == 'edited' && github.event.changes.base == null && github.run_id || github.event_name }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'latest' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   scope:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -47,8 +49,9 @@ jobs:
           else
             while IFS= read -r -d '' path; do
               case "$path" in
-                README.md|AGENTS.md|plan.md|refactor.md|orchestrator_docs/*.md|orchestrator_docs/*.puml) ;;
-                frontend/src/features/platform/inlineTemplates.ts) frontend=true; backend=true ;;
+                backend/template-sources/standard/*|backend/internal/adapters/terraform/modules/*) backend=true ;;
+                *.md|orchestrator_docs/*.puml|orchestrator_docs/*.png|orchestrator_docs/*.webm) ;;
+                frontend/src/features/platform/inlineTemplates.ts|frontend/test/e2e/*) frontend=true; backend=true ;;
                 frontend/*) frontend=true ;;
                 backend/*) backend=true ;;
                 scripts/bootstrap/*|e2e/*) bootstrap=true ;;
