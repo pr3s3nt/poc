@@ -1,8 +1,7 @@
 name: Documentation
 
 on:
-  pull_request:
-  push:
+  workflow_call:
 
 permissions:
   contents: read
