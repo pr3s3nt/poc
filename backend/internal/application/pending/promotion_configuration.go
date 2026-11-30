@@ -3,6 +3,7 @@ package pending
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -94,4 +95,53 @@ func (p *promotionConfiguration) replaceLiteral(key string) string {
 		p.require(key)
 	}
 	return fmt.Sprintf("${context.uc12.%s}", key)
+}
+
+func (p *promotionConfiguration) compute(key string, containers map[string]environment.Container) {
+	entry, ok := p.revision.Entries[key]
+	if !ok {
+		return
+	}
+	var overrides map[string]*environment.ContainerResourceRequirements
+	decoder := json.NewDecoder(strings.NewReader(entry.Value))
+	decoder.DisallowUnknownFields()
+	if entry.Kind != configuration.Variable || decoder.Decode(&overrides) != nil || len(overrides) == 0 || decoder.Decode(new(any)) != io.EOF {
+		p.require(key)
+		return
+	}
+	for name, resources := range overrides {
+		container, exists := containers[name]
+		if !exists || resources == nil || (resources.Requests == nil && resources.Limits == nil) {
+			p.require(key + "." + name)
+			continue
+		}
+		result := container.Resources.Clone()
+		if result == nil {
+			result = &environment.ContainerResourceRequirements{}
+		}
+		result.Requests = mergeCompute(result.Requests, resources.Requests)
+		result.Limits = mergeCompute(result.Limits, resources.Limits)
+		if err := result.ValidateComputePolicy(); err != nil {
+			p.require(key + "." + name)
+			continue
+		}
+		container.Resources = result
+		containers[name] = container
+	}
+}
+
+func mergeCompute(base, override *environment.ComputeResources) *environment.ComputeResources {
+	if override == nil {
+		return base
+	}
+	result := *override
+	if base != nil {
+		if result.CPU == "" {
+			result.CPU = base.CPU
+		}
+		if result.Memory == "" {
+			result.Memory = base.Memory
+		}
+	}
+	return &result
 }

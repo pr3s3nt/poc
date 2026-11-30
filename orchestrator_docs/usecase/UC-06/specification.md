@@ -558,3 +558,14 @@ continues through the dedicated existing-cluster driver and Driver Account.
   mà Resource Type khai báo.
 - Preview báo tên khóa cấu hình và trường cần bổ sung hoặc sửa, trước khi có
   side effect. Khi xác nhận, token vẫn pin revision cấu hình Production đã xem.
+
+### CPU và bộ nhớ Production khi promote
+
+- Variable Production `PROMOTION_<workload>_COMPUTE` có thể đặt CPU và bộ nhớ
+  theo tên container, ví dụ
+  `{"main":{"requests":{"cpu":"250m","memory":"512Mi"},"limits":{"memory":"2Gi"}}}`.
+- Compute đã chọn ở Production được giữ khi không có override. Workload mới
+  dùng mặc định của template Production cho trường chưa khai báo. Override được
+  xác thực trước khi tạo Preview, gồm giới hạn đủ đáp ứng requests của workload.
+- Preview sử dụng cùng cấu hình compute đã xem khi xác nhận. Thay đổi Variable
+  làm Preview cũ hết hiệu lực.
