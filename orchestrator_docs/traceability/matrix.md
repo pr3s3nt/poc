@@ -1752,7 +1752,3 @@ owned full-test namespace cleanup is verified. No main merge/acceptance claimed.
 | Requirement | Implementation | Verification |
 | --- | --- | --- |
 | [UC-06 release promotion](../usecase/UC-06/specification.md#đưa-bản-staging-lên-production--issue-105) | Pending Preview/Deploy, Environment operation provenance, Application Home and Release History | `TestPromotionUsesProductionConfiguration`, `TestPromotionKeepsSelectedReleaseAfterNewStagingDeploy`, DeploymentPages selection test |
-
-Production configuration for promotion (#105) is covered by
-`TestPromotionReplacesStagingResourceParametersAndLiterals` and
-`TestPromotionKeepsSelectedReleaseAfterNewStagingDeploy`.

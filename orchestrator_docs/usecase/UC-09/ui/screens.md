@@ -157,7 +157,3 @@ Lịch sử triển khai có mục Lịch sử phát hành của toàn môi trư
 thị các bản thành công có snapshot và thao tác đưa lên Production. Production
 hiển thị kết quả và liên kết chính xác về lần deploy nguồn. Thao tác ở Staging
 cũng có cạnh bản đang chạy trên trang Application khi xác định được bản đó.
-
-Khi thiếu cấu hình cho Promotion, Preview hiển thị tên khóa hoặc đường dẫn trường
-cần sửa và dẫn đến Cấu hình Production. Tạo Variable cho tham số tài nguyên theo
-[quy ước JSON của UC-06](../../UC-06/specification.md#tham-số-production-cho-workload-mới).

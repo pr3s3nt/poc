@@ -3,7 +3,6 @@ package pending_test
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 
@@ -61,11 +60,7 @@ func TestPromotionKeepsSelectedReleaseAfterNewStagingDeploy(t *testing.T) {
 		}
 		err = app.Store.CommitConfigurationRevision(ctx, scope.Version, configuration.Revision{
 			ID: ids.New(), ApplicationKey: opts.ApplicationKey, EnvironmentKey: env, Version: scope.Version + 1,
-			Entries: map[string]configuration.Entry{
-				"QUEUE":                      {Kind: configuration.Variable, Value: value},
-				"HOSTNAME":                   {Kind: configuration.Variable, Value: "production.example"},
-				"PROMOTION_worker_RESOURCES": {Kind: configuration.Variable, Value: `{"db":{"database":"production_db","username":"prod_user"}}`},
-			},
+			Entries: map[string]configuration.Entry{"QUEUE": {Kind: configuration.Variable, Value: value}},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -75,11 +70,8 @@ func TestPromotionKeepsSelectedReleaseAfterNewStagingDeploy(t *testing.T) {
 	release := func(image string) string {
 		t.Helper()
 		raw := scoreFor("worker", image, false)
-		raw["resources"] = map[string]any{
-			"env": map[string]any{"type": "environment"},
-			"db":  map[string]any{"type": "postgres", "params": map[string]any{"database": "staging_db", "username": "stage_user"}},
-		}
-		raw["containers"].(map[string]any)["main"].(map[string]any)["variables"] = map[string]any{"QUEUE": "${resources.env.QUEUE}", "HOSTNAME": "staging.example", "DATABASE": "${resources.db.database}"}
+		raw["resources"] = map[string]any{"env": map[string]any{"type": "environment"}}
+		raw["containers"].(map[string]any)["main"].(map[string]any)["variables"] = map[string]any{"QUEUE": "${resources.env.QUEUE}"}
 		view, err := workloads.List(ctx, opts.ApplicationKey, "staging")
 		if err != nil {
 			t.Fatal(err)
@@ -123,7 +115,7 @@ func TestPromotionKeepsSelectedReleaseAfterNewStagingDeploy(t *testing.T) {
 	selected := release(image)
 	_, err = svc.PreviewPromotion(ctx, opts.ApplicationKey, selected)
 	var blocked *pending.PromotionError
-	if !errors.As(err, &blocked) || !slices.Equal(blocked.References, []string{"HOSTNAME", "PROMOTION_worker_RESOURCES.db", "QUEUE"}) {
+	if !errors.As(err, &blocked) || blocked.Key != "QUEUE" {
 		t.Fatalf("missing Production configuration: %v", err)
 	}
 	configure("production", "production-queue")
@@ -165,12 +157,6 @@ func TestPromotionKeepsSelectedReleaseAfterNewStagingDeploy(t *testing.T) {
 	}
 	if got := set.Document.Modules["worker"].Spec.Containers["main"].Image; got != image {
 		t.Fatalf("deployed image %q, want %q", got, image)
-	}
-	module := set.Document.Modules["worker"]
-	if module.Spec.Containers["main"].Variables["HOSTNAME"] != "${context.uc12.HOSTNAME}" ||
-		module.Externals["db"].Params["database"] != "production_db" ||
-		module.Externals["db"].Params["username"] != "prod_user" {
-		t.Fatal("Production workload did not keep its own variable and PostgreSQL configuration")
 	}
 	op, err := app.Store.GetReviewOperation(ctx, opts.ApplicationKey, "production", requestID)
 	if err != nil || op.Detail["promotionSourceOperationId"] != selected {

@@ -4,9 +4,6 @@ import (
 	"context"
 	"regexp"
 	"sort"
-	"strings"
-
-	"orchestrator/internal/domain/resource"
 
 	"orchestrator/internal/application/workloadconfig"
 	"orchestrator/internal/domain/configuration"
@@ -22,17 +19,15 @@ var pinnedImage = regexp.MustCompile(`^[^@[:space:]]+@sha256:[0-9a-f]{64}$`)
 var environmentReference = regexp.MustCompile(`^\${context\.uc12\.([A-Za-z_][A-Za-z0-9_]*)\}$`)
 
 // PromotionError carries a fixed, value-free explanation for the Console.
-var environmentKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-
 type PromotionError struct {
-	Reason     string
-	References []string
+	Reason string
+	Key    string
 }
 
 func (e *PromotionError) Error() string { return "promotion: " + e.Reason }
 func (e *PromotionError) Unwrap() error { return ErrInvalid }
 
-func promotionDrafts(ctx context.Context, st persistence.Store, workloads *workloadconfig.Service, app string, target environment.Environment, production environment.DeploymentSet, config configuration.Revision, types map[string]resource.Type, sourceID string) (ReleaseSnapshot, map[string]environment.WorkloadDraft, error) {
+func promotionDrafts(ctx context.Context, st persistence.Store, workloads *workloadconfig.Service, app string, target environment.Environment, production environment.DeploymentSet, config configuration.Revision, sourceID string) (ReleaseSnapshot, map[string]environment.WorkloadDraft, error) {
 	if target.Key != "production" || (sourceID != CurrentStagingRelease && !ids.ValidUUID(sourceID)) {
 		return ReleaseSnapshot{}, nil, &PromotionError{Reason: "INVALID_SOURCE"}
 	}
@@ -87,9 +82,6 @@ func promotionDrafts(ctx context.Context, st persistence.Store, workloads *workl
 		}
 	}
 	drafts := map[string]environment.WorkloadDraft{}
-	inputs := promotionConfiguration{revision: config, types: types, problems: map[string]struct{}{}}
-	var shared map[string]environment.ResourceEntry
-	sharedChecked := false
 	for _, id := range set.Document.ModuleIDs() {
 		module := set.Document.Modules[id]
 		destination, exists := production.Document.Modules[id]
@@ -100,21 +92,9 @@ func promotionDrafts(ctx context.Context, st persistence.Store, workloads *workl
 			document = production.Document
 			proofs, aliases = production.LiteralProofs.ProverFor(id), production.ResourceAliases[id]
 		}
-		if !exists {
-			if !sharedChecked {
-				shared = inputs.resources(sharedPromotionResources, set.Document.Shared)
-				sharedChecked = true
-			}
-			document.Shared = shared
-			resourceKey := "PROMOTION_" + strings.ReplaceAll(id, "-", "_") + "_RESOURCES"
-			module.Externals = inputs.resources(resourceKey, module.Externals)
-		}
-		merged, err := promotionModule(module, destination, exists, sourceConfig, &inputs)
+		merged, err := promotionModule(module, destination, exists, sourceConfig, config, document)
 		if err != nil {
 			return ReleaseSnapshot{}, nil, err
-		}
-		if len(inputs.problems) != 0 {
-			continue
 		}
 		if !exists {
 			proofs = nil // A new workload must use references for environment values.
@@ -129,9 +109,6 @@ func promotionDrafts(ctx context.Context, st persistence.Store, workloads *workl
 		}
 		drafts[id] = environment.WorkloadDraft{ApplicationKey: app, EnvironmentKey: target.Key, WorkloadID: id, State: environment.DraftUpsert, Workload: raw}
 	}
-	if err := inputs.err(); err != nil {
-		return ReleaseSnapshot{}, nil, err
-	}
 	for id := range production.Document.Modules {
 		if _, exists := drafts[id]; !exists {
 			drafts[id] = environment.WorkloadDraft{ApplicationKey: app, EnvironmentKey: target.Key, WorkloadID: id, State: environment.DraftDelete}
@@ -140,7 +117,7 @@ func promotionDrafts(ctx context.Context, st persistence.Store, workloads *workl
 	return source, drafts, nil
 }
 
-func promotionModule(source, target environment.Module, exists bool, sourceConfig configuration.Revision, inputs *promotionConfiguration) (environment.Module, error) {
+func promotionModule(source, target environment.Module, exists bool, sourceConfig, targetConfig configuration.Revision, document environment.Document) (environment.Module, error) {
 	result := source
 	if exists {
 		if source.WorkloadClass() != target.WorkloadClass() {
@@ -148,6 +125,14 @@ func promotionModule(source, target environment.Module, exists bool, sourceConfi
 		}
 		result = target
 	} else {
+		// Explicit resource parameters may contain environment-specific identities.
+		for _, resources := range []map[string]environment.ResourceEntry{source.Externals, document.Shared} {
+			for _, entry := range resources {
+				if len(entry.Params) != 0 {
+					return environment.Module{}, &PromotionError{Reason: "WORKLOAD_CONFIGURATION"}
+				}
+			}
+		}
 		result.Spec.Replicas = nil
 		result.Annotations = nil
 		if execution := source.Spec.Execution.Clone(); execution != nil {
@@ -158,16 +143,15 @@ func promotionModule(source, target environment.Module, exists bool, sourceConfi
 			result.Spec.Execution = execution
 		}
 	}
-	validateReference := func(value string, fromSource bool) {
-		key := environmentReference.FindStringSubmatch(value)
-		if key == nil {
-			return
+	validateKey := func(value string) error {
+		if key := environmentReference.FindStringSubmatch(value); key != nil {
+			from, sourceOK := sourceConfig.Entries[key[1]]
+			to, targetOK := targetConfig.Entries[key[1]]
+			if !targetOK || (sourceOK && from.Kind != to.Kind) {
+				return &PromotionError{Reason: "PRODUCTION_CONFIGURATION", Key: key[1]}
+			}
 		}
-		from, sourceOK := sourceConfig.Entries[key[1]]
-		to, targetOK := inputs.revision.Entries[key[1]]
-		if !targetOK || (fromSource && sourceOK && from.Kind != to.Kind) {
-			inputs.require(key[1])
-		}
+		return nil
 	}
 	result.Spec.Containers = make(map[string]environment.Container, len(source.Spec.Containers))
 	for name, container := range source.Spec.Containers {
@@ -178,15 +162,10 @@ func promotionModule(source, target environment.Module, exists bool, sourceConfi
 			vars := make(map[string]string, len(previous.Variables)+len(container.Variables))
 			for k, v := range previous.Variables {
 				vars[k] = v
-				validateReference(v, false)
 			}
 			for k, v := range container.Variables {
 				if _, ok := vars[k]; !ok {
-					if !strings.Contains(v, "${") {
-						v = inputs.replaceLiteral(k)
-					} else if environmentReference.MatchString(v) {
-						validateReference(v, true)
-					} else {
+					if environmentReference.FindStringSubmatch(v) == nil {
 						return environment.Module{}, &PromotionError{Reason: "WORKLOAD_CONFIGURATION"}
 					}
 					vars[k] = v
@@ -199,22 +178,19 @@ func promotionModule(source, target environment.Module, exists bool, sourceConfi
 		} else {
 			container.Resources = nil
 			container.SecurityContext = nil
-			vars := make(map[string]string, len(container.Variables))
-			for k, v := range container.Variables {
-				if !strings.Contains(v, "${") || strings.HasPrefix(v, "$${") {
-					v = inputs.replaceLiteral(k)
-				} else {
-					validateReference(v, true)
-				}
-				vars[k] = v
+		}
+		for _, v := range container.Variables {
+			if err := validateKey(v); err != nil {
+				return environment.Module{}, err
 			}
-			container.Variables = vars
 		}
 		result.Spec.Containers[name] = container
 	}
 	if result.Spec.Execution != nil {
 		for _, file := range result.Spec.Execution.SecretFiles {
-			validateReference(file.Ref, !exists)
+			if err := validateKey(file.Ref); err != nil {
+				return environment.Module{}, err
+			}
 		}
 	}
 	return result, nil

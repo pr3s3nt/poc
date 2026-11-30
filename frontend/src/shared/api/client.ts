@@ -18,11 +18,7 @@ export class ApiError extends Error {
     const safeCode = knownCode(code) ? code : undefined;
     const clean = safeParams(params);
     const safeField = knownField(field) ? field : undefined;
-    const promotionFields = safeCode === 'PROMOTION_BLOCKED' && Array.isArray(references)
-      ? references.filter((item): item is string => typeof item === 'string' && /^[a-zA-Z0-9_.-]{1,256}$/.test(item))
-      : [];
-    const message = messageFor(safeStatus, safeCode, clean, safeField);
-    super(promotionFields.length ? `${message} ${promotionFields.join(', ')}.` : message);
+    super(messageFor(safeStatus, safeCode, clean, safeField));
     this.status = safeStatus;
     this.code = safeCode;
     this.field = safeField;
