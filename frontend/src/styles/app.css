@@ -702,6 +702,15 @@ a { color: inherit; }
 .env-value .env-search-select input,.env-value .env-search-select select { width:100%; }
 
 /* Keep generated resource descriptors readable inside the application page. */
+.application-home .environment-release {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 20px;
+}
+.application-home .environment-release:not(.form-info) > span { color: var(--muted); font-size: 14px; }
 .application-home .deployment-entry > span:first-child { min-width:0; overflow-wrap:anywhere; }
 .application-home .deployment-entry > .status { flex-shrink:0; }
 

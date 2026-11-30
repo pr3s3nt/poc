@@ -156,4 +156,6 @@ current shell/components, VI/EN catalogs and existing permissions.
 Lịch sử triển khai có mục Lịch sử phát hành của toàn môi trường. Staging hiển
 thị các bản thành công có snapshot và thao tác đưa lên Production. Production
 hiển thị kết quả và liên kết chính xác về lần deploy nguồn. Thao tác ở Staging
-cũng có cạnh bản đang chạy trên trang Application khi xác định được bản đó.
+cũng xuất hiện cạnh mã bản đang chạy, ngay dưới tab môi trường trên trang
+Application. Khi chưa xác định được bản đang chạy, cùng vị trí đó dẫn người
+dùng tới Lịch sử phát hành.
