@@ -542,3 +542,19 @@ continues through the dedicated existing-cluster driver and Driver Account.
   của Production. Giá trị riêng của Staging phải được chuyển thành tham chiếu
   trước khi có thể đưa bản đó lên. Preview chỉ đọc và có thể chạy lại sau khi
   bổ sung khóa còn thiếu.
+
+### Tham số Production cho workload mới
+
+- Biến container khai báo trực tiếp ở Staging được chuyển thành tham chiếu khóa
+  cùng tên trong cấu hình Production. Người vận hành có thể khai báo khóa đó là
+  Variable hoặc Secret. Giá trị gốc không xuất hiện trong Preview hay thông báo.
+- Tài nguyên riêng của workload mới đọc tham số từ Variable
+  `PROMOTION_<workload>_RESOURCES` (đổi dấu gạch ngang trong tên workload thành
+  gạch dưới). Giá trị là đối tượng JSON theo alias tài nguyên. Tài nguyên chia
+  sẻ đọc Variable `PROMOTION_SHARED_RESOURCES`, theo ID tài nguyên. Ví dụ
+  `{"db":{"database":"app_prod","username":"app_prod"},"public":{"name":"app-prod","port":"http","path":"/"}}`.
+  Tham số tài nguyên chỉ chứa dữ liệu thường. Giữ loại và lớp tài nguyên để
+  planner chọn Definition và đích Production. Dùng đúng trường và kiểu dữ liệu
+  mà Resource Type khai báo.
+- Preview báo tên khóa cấu hình và trường cần bổ sung hoặc sửa, trước khi có
+  side effect. Khi xác nhận, token vẫn pin revision cấu hình Production đã xem.

@@ -289,3 +289,7 @@ Preview đọc Deployment Set từ operation Staging được chọn và lập b
 trên cùng snapshot đọc với Production. Bộ thay đổi tồn tại trong Preview,
 không ghi bản nháp. Deploy lập lại bộ thay đổi và so token trước khi lấy
 claim Production. Operation ghi ID nguồn để truy vết.
+
+Promotion resolves inline variable replacements and typed resource parameters
+from the Production configuration revision before reconstructing the candidate
+workload. Missing or malformed overrides return value-free field identifiers.

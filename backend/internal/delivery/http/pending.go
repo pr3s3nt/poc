@@ -91,7 +91,13 @@ func (s *Server) handleDeployPending(w http.ResponseWriter, r *http.Request) {
 func (s *Server) writePendingError(w http.ResponseWriter, err error) {
 	var promotion *pending.PromotionError
 	if errors.As(err, &promotion) {
-		writeFailure(w, failure{code: codePromotionBlocked, params: map[string]string{"reason": promotion.Reason, "configKey": promotion.Key}})
+		references := make([]string, 0, len(promotion.References))
+		for _, field := range promotion.References {
+			if promotionField.MatchString(field) {
+				references = append(references, field)
+			}
+		}
+		writeFailure(w, failure{code: codePromotionBlocked, params: map[string]string{"reason": promotion.Reason}, extra: map[string]any{"references": references}})
 		return
 	}
 	s.writeError(w, err)
