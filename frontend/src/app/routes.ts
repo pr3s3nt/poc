@@ -1,7 +1,13 @@
 export type TelemetryRouteQuery = { from?: string; to?: string; workload?: string; q?: string; level?: string; focus?: 'cpu' | 'memory' | 'signals' };
 
-export const documentationArticles = ['create-application', 'create-workload', 'write-env-file', 'deploy-keycloak', 'deploy-passbolt'] as const;
-export type DocumentationArticle = typeof documentationArticles[number];
+export const documentationGroups = [
+  { key: 'deploy', articles: ['create-application', 'promote-production'] },
+  { key: 'configure', articles: ['create-workload', 'update-image', 'write-env-file', 'connect-database'] },
+  { key: 'examples', articles: ['deploy-passbolt', 'deploy-keycloak'] },
+  { key: 'troubleshoot', articles: ['preview-error', 'deploy-pending', 'service-unreachable', 'promotion-blocked'] },
+] as const;
+export const documentationArticles = documentationGroups.flatMap(group => [...group.articles] as DocumentationArticle[]);
+export type DocumentationArticle = typeof documentationGroups[number]['articles'][number];
 
 export type Route =
   | { name: 'sign-in' }

@@ -84,7 +84,6 @@ async function service() {
 }
 async function begin(name) {
   await click('+ Thêm Workload');
-  await page.getByRole('dialog', { name: 'Chọn loại workload', exact: true }).getByRole('button', { name: 'Tự cấu hình / nhập Workload', exact: true }).click();
   await page.getByLabel('Tên Workload', { exact: true }).fill(name);
   await page.getByLabel('Ảnh Container', { exact: true }).fill(`acceptance-${name}:${tag}`);
   check(`${name}: form entry, no Workload import`);

@@ -1,5 +1,5 @@
 import { useState, type PropsWithChildren, type ReactNode } from 'react';
-import { documentationArticles, href, navigate, type Route } from './routes';
+import { documentationGroups, href, navigate, type Route } from './routes';
 import { Button } from '../shared/ui/Button';
 import { LanguageSelect } from '../shared/ui/LanguageSelect';
 import { t } from '../shared/i18n';
@@ -111,7 +111,7 @@ export function AppShell({ children, onSignOut, username, role, activeRoute, ext
             </>
           )}
           {isAdmin && !externalIdentity && manageUsers && navLink({ name: 'users' }, t('app.appShell.users'), 'teal')}
-          {navLink({ name: 'documentation', article: documentationArticles[0] }, t('app.appShell.documentation'), 'blue')}
+          {navLink({ name: 'documentation', article: documentationGroups[0].articles[0] }, t('app.appShell.documentation'), 'blue')}
         </nav>
         <div className="sidebar-footer">
           <div className="user-chip" aria-label={`${username} · ${roleLabel(role)}`} title={`${username} · ${roleLabel(role)}`}><span className="avatar" aria-hidden="true">{username.slice(0, 2).toUpperCase()}</span><span className="sidebar-label"><strong>{username}</strong><small>{roleLabel(role)}</small></span></div>

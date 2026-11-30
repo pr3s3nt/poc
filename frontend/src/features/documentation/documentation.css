@@ -57,3 +57,27 @@
     grid-template-columns: minmax(0, 680px);
   }
 }
+
+.documentation-menu h3 {
+  margin: 16px 0 4px;
+  font-size: 14px;
+}
+
+.documentation-layout article li + li {
+  margin-top: 6px;
+}
+
+.documentation-layout figure {
+  margin: 16px 0;
+}
+
+.documentation-layout figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.documentation-layout figcaption {
+  margin-top: 6px;
+  font-size: 14px;
+}

@@ -1,3 +1,5 @@
+import jobScreenshot from './images/job-done.png';
+import screenshot from './images/add-workload.png';
 import { href } from '../../app/routes';
 import { t } from '../../shared/i18n';
 import { ArticleSection } from './ArticleSection';
@@ -10,8 +12,9 @@ export function CreateWorkloadGuide() {
         <li>{t('documentation.createWorkload.choose')}</li>
         <li>{t('documentation.createWorkload.container')}</li>
       </ol>
+      <p>{t('guide.worker.bindings')}</p>
+      <figure><img src={screenshot} alt={t('guide.add-workload.alt')} /><figcaption>{t('guide.add-workload.caption')}</figcaption></figure>
       <p>{t('documentation.createWorkload.naming')}</p>
-      <p>{t('documentation.createWorkload.example', { workload: 'web', container: 'main', image: 'nginx:alpine' })}</p>
     </ArticleSection>
     <ArticleSection id="workload-configure" title={t('documentation.createWorkload.configure')}>
       <p>{t('documentation.createWorkload.runtime')}</p>
@@ -31,6 +34,11 @@ export function CreateWorkloadGuide() {
         <li>{t('documentation.createWorkload.preview')}</li>
         <li>{t('documentation.createWorkload.confirmDeploy')}</li>
       </ol>
+      <p>{t('guide.worker.check')}</p>
+      <figure>
+        <img src={jobScreenshot} alt={t('guide.job-done.alt')} />
+        <figcaption>{t('guide.job-done.caption')}</figcaption>
+      </figure>
     </ArticleSection>
   </>;
 }

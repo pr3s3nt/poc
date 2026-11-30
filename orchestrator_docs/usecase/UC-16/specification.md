@@ -336,8 +336,7 @@ configuration, not an authorization or backend validation boundary.
 ## Service endpoint authoring — approved 2026-11-08
 
 Show dependency resources and Service controls in the default workload form,
-without opening advanced fields. Cancel in the template picker closes it even
-while loading; editor Cancel returns to the same Application Environment without
+without opening advanced fields. Add Workload opens the custom form directly; editor Cancel returns to the same Application Environment without
 saving. Service ports offer an explicit action creating a private `endpoint`
 dependency with editable name, selected named TCP port and path. It uses the
 existing endpoint contract, not a new Service type; no endpoint is added until

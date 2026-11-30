@@ -1,7 +1,5 @@
 import { OperationBanner } from "../environment/OperationBanner";
 import { JobHistoryDialog } from '../workloads/JobHistoryDialog';
-import { TemplatePicker } from '../workloads/TemplatePicker';
-import { templateKey } from '../workloads/templates';
 import { OverviewPanel } from '../observability/OverviewPanel';
 import { ReconciliationPanel } from '../delivery/ReconciliationPanel';
 import { InfrastructureDriftPanel } from '../delivery/InfrastructureDriftPanel';
@@ -55,7 +53,6 @@ export function ApplicationHomePage({ application, initialEnvironment = 'staging
   const [currentRelease, setCurrentRelease] = useState<string>();
   const [stagingHasReleases, setStagingHasReleases] = useState(false);
   const [jobHistory, setJobHistory] = useState<string>();
-  const [templatePicker, setTemplatePicker] = useState(false);
   const [environment, setEnvironment] = useState<EnvironmentKey>(initialEnvironment);
   useEffect(() => setJobHistory(undefined), [application.id, environment]);
   function pinReview(next: EnvironmentKey, requestId?: string) {
@@ -249,7 +246,7 @@ export function ApplicationHomePage({ application, initialEnvironment = 'staging
   const progress = activeReview ? correlateReviewProgress(activeReview, observed, reviewOperation?.status) : undefined;
   // Keep the conditional picker in its own DOM host so dismissal removes the complete overlay.
   const locked = busy !== '' || loading || !data || application.status === 'DELETING';
-  return <section className="page application-home">{templatePicker ? <div><TemplatePicker key={`${application.id}/${environment}`} app={application.id} environment={environment} onClose={() => setTemplatePicker(false)} onSelect={template => { setTemplatePicker(false); navigate({ name: 'workload', applicationId: application.id, environment, template: templateKey(template) }); }} onCustom={() => { setTemplatePicker(false); navigate({ name: 'workload', applicationId: application.id, environment }); }} /></div> : null}<button className="back-link" disabled={busy === 'deploy'} onClick={() => navigate({ name: 'applications' })}>{t('applications.applicationHome.applications')}</button>
+  return <section className="page application-home"><button className="back-link" disabled={busy === 'deploy'} onClick={() => navigate({ name: 'applications' })}>{t('applications.applicationHome.applications')}</button>
     {application.status === 'DELETING' ? <div className="form-error" role="status">{t('applications.deletion.deletingBanner')} <Button onClick={() => navigate({ name: 'settings', applicationId: application.id, environment })}>{t('applications.deletion.viewProgress')}</Button></div> : null}
     <header className="page-header application-header"><div><p className="eyebrow">{t('applications.applicationHome.application')}</p><h1>{application.name}</h1>{application.environments[environment]?.endpoints?.length ? <ul className="endpoint-list" aria-label={t('preview.endpoint')}>{application.environments[environment]!.endpoints!.map((endpoint) => <li key={endpoint.workloadId + endpoint.url}>{endpoint.workloadId} · <a href={endpoint.url} target="_blank" rel="noreferrer">{endpoint.url}</a></li>)}</ul> : null}<ApplicationTarget application={application} environment={environment} /></div><Button disabled={busy === 'deploy'} onClick={() => navigate({ name: 'settings', applicationId: application.id, environment })}>{t('applications.applicationHome.environmentSettings')}</Button></header>
     {created ? <div className="form-success" role="status">{t('applications.applicationHome.applicationCreatedTheDeploymentTarget')}</div> : null}
@@ -258,7 +255,7 @@ export function ApplicationHomePage({ application, initialEnvironment = 'staging
     {application.environments[environment].reconciliationEnabled ? <ReconciliationPanel key={`${application.id}/${environment}`} applicationId={application.id} environment={environment} refreshKey={String(reload)} /> : null}
     {application.environments[environment].infrastructureDriftEnabled ? <InfrastructureDriftPanel key={`infrastructure/${application.id}/${environment}`} applicationId={application.id} environment={environment} canManage={canManageInfrastructure} busy={environmentBusy} refreshKey={String(reload)} /> : null}
     <OverviewPanel applicationId={application.id} environment={environment} refreshKey={String(reload)} />
-    <section className="content-panel"><div className="section-header"><div><h2>Workload</h2><p>{t('applications.applicationHome.configurationOfEnvironmentSavingHere', { environment })}</p></div><span><Button disabled={locked} onClick={() => setTemplatePicker(true)}>{t('applications.applicationHome.addWorkload')}</Button></span></div>
+    <section className="content-panel"><div className="section-header"><div><h2>Workload</h2><p>{t('applications.applicationHome.configurationOfEnvironmentSavingHere', { environment })}</p></div><span><Button disabled={locked} onClick={() => navigate({ name: 'workload', applicationId: application.id, environment })}>{t('applications.applicationHome.addWorkload')}</Button></span></div>
       {error ? <div className="form-error" role="alert">{error}{promotion ? <> <Button onClick={() => navigate({ name: 'settings', applicationId: application.id, environment: 'production' })}>{t('promotion.settings')}</Button> <Button onClick={() => navigate({ name: 'deployments', applicationId: application.id, environment: 'staging' })}>{t('promotion.history')}</Button></> : null}{!data && !loading ? <> <Button onClick={() => void reloadList(scope.current)}>{t('applications.applicationHome.retry')}</Button></> : null}</div> : null}
       {environmentBusy ? <div className="form-info" role="status">{t('applications.applicationHome.anEnvironmentOperationIsRunning', { environment })}</div> : null}
       {notice ? <div className="form-info" role="status">{notice}</div> : null}
