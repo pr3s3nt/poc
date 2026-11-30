@@ -124,6 +124,21 @@ func testEnvironmentRelease(t *testing.T, databaseURL string, failRollback bool)
 	if err != nil || retained.OperationID != baseline.OperationID || retained.DeploymentSetID != baseline.DeploymentSetID {
 		t.Fatalf("partial state replaced baseline: %+v %v", retained, err)
 	}
+	selected, err := svc.SuccessfulRelease(ctx, opts.ApplicationKey, opts.EnvironmentKey, baseline.OperationID)
+	if err != nil || selected.Digest != baseline.Digest {
+		t.Fatalf("selected release: %+v %v", selected, err)
+	}
+	operations, err := app.Store.ListOperations(ctx, opts.ApplicationKey, opts.EnvironmentKey, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range operations {
+		if op.Kind == environment.OpDeploy && op.Status == environment.OpFailed {
+			if _, err := svc.SuccessfulRelease(ctx, opts.ApplicationKey, opts.EnvironmentKey, op.ID); !errors.Is(err, persistence.ErrNotFound) {
+				t.Fatalf("failed operation selected as release: %v", err)
+			}
+		}
+	}
 	if databaseURL != "" {
 		reopened, err := postgres.Open(ctx, databaseURL)
 		if err != nil {

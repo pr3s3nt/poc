@@ -46,42 +46,68 @@ func (s *Service) LastSuccessfulRelease(ctx context.Context, appKey, envKey stri
 			if op.ApplicationKey != appKey || op.EnvironmentKey != envKey || op.Kind != environment.OpDeploy || op.Status != environment.OpSucceeded {
 				continue
 			}
-			raw, ok := op.Detail["releaseSnapshot"]
-			if !ok {
-				return fmt.Errorf("%w: successful deployment has no Environment release snapshot", ErrInvalid)
-			}
-			data, err := json.Marshal(raw)
-			if err != nil {
-				return fmt.Errorf("%w: invalid release metadata", ErrInvalid)
-			}
-			var snapshot ReleaseSnapshot
-			if err := json.Unmarshal(data, &snapshot); err != nil || snapshot.Version != 1 || snapshot.OperationID != op.ID || snapshot.DeploymentSetID == "" || snapshot.DocumentHash == "" {
-				return fmt.Errorf("%w: invalid release metadata", ErrInvalid)
-			}
-			wantDigest := snapshot.Digest
-			snapshot.Digest = ""
-			digest, err := canon.Hash(snapshot)
-			if err != nil || wantDigest == "" || digest != wantDigest {
-				return fmt.Errorf("%w: release metadata digest mismatch", ErrInvalid)
-			}
-			snapshot.Digest = wantDigest
-			set, err := st.GetDeploymentSet(ctx, snapshot.DeploymentSetID)
-			if err != nil {
-				return err
-			}
-			hash, err := canon.Hash(set.Document)
-			if err != nil {
-				return err
-			}
-			if set.EnvironmentID != env.ID || hash != snapshot.DocumentHash {
-				return fmt.Errorf("%w: release snapshot identity mismatch", ErrInvalid)
-			}
-			result = snapshot
-			return nil
+			result, err = verifyRelease(ctx, st, env, op)
+			return err
 		}
 		return persistence.ErrNotFound
 	})
 	return result, err
+}
+
+// SuccessfulRelease retrieves the exact whole-Environment Deploy selected by
+// the caller, even if a subsequent Deploy has succeeded.
+func (s *Service) SuccessfulRelease(ctx context.Context, appKey, envKey, operationID string) (ReleaseSnapshot, error) {
+	var result ReleaseSnapshot
+	err := s.store.ReadSnapshot(ctx, func(ctx context.Context, st persistence.Store) error {
+		op, err := st.GetOperation(ctx, operationID)
+		if err != nil {
+			return err
+		}
+		if op.ApplicationKey != appKey || op.EnvironmentKey != envKey || op.Kind != environment.OpDeploy || op.Status != environment.OpSucceeded {
+			return persistence.ErrNotFound
+		}
+		env, err := st.GetEnvironment(ctx, appKey, envKey)
+		if err != nil {
+			return err
+		}
+		result, err = verifyRelease(ctx, st, env, op)
+		return err
+	})
+	return result, err
+}
+
+func verifyRelease(ctx context.Context, st persistence.Store, env environment.Environment, op environment.Operation) (ReleaseSnapshot, error) {
+	raw, ok := op.Detail["releaseSnapshot"]
+	if !ok {
+		return ReleaseSnapshot{}, fmt.Errorf("%w: successful deployment has no Environment release snapshot", ErrInvalid)
+	}
+	data, err := json.Marshal(raw)
+	if err != nil {
+		return ReleaseSnapshot{}, fmt.Errorf("%w: invalid release metadata", ErrInvalid)
+	}
+	var snapshot ReleaseSnapshot
+	if err := json.Unmarshal(data, &snapshot); err != nil || snapshot.Version != 1 || snapshot.OperationID != op.ID || snapshot.DeploymentSetID == "" || snapshot.DocumentHash == "" {
+		return ReleaseSnapshot{}, fmt.Errorf("%w: invalid release metadata", ErrInvalid)
+	}
+	wantDigest := snapshot.Digest
+	snapshot.Digest = ""
+	digest, err := canon.Hash(snapshot)
+	if err != nil || wantDigest == "" || digest != wantDigest {
+		return ReleaseSnapshot{}, fmt.Errorf("%w: release metadata digest mismatch", ErrInvalid)
+	}
+	snapshot.Digest = wantDigest
+	set, err := st.GetDeploymentSet(ctx, snapshot.DeploymentSetID)
+	if err != nil {
+		return ReleaseSnapshot{}, err
+	}
+	hash, err := canon.Hash(set.Document)
+	if err != nil {
+		return ReleaseSnapshot{}, err
+	}
+	if set.EnvironmentID != env.ID || hash != snapshot.DocumentHash {
+		return ReleaseSnapshot{}, fmt.Errorf("%w: release snapshot identity mismatch", ErrInvalid)
+	}
+	return snapshot, nil
 }
 
 func (s *Service) captureRelease(ctx context.Context, operationID string, preview Preview) (ReleaseSnapshot, error) {
