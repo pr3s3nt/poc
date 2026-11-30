@@ -1,4 +1,5 @@
 # Internal Platform Orchestrator
+<!-- Temporary documentation routing check for issue 106. -->
 
 Orchestrator nội bộ sử dụng các contract gần Humanitec, được phát triển theo
 Unified Process và hiện thực bằng Go cùng React/TypeScript.
