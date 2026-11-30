@@ -538,3 +538,7 @@ continues through the dedicated existing-cluster driver and Driver Account.
 - Xác nhận dùng quy trình admission và Deploy Production. Kiểm tra lại nguồn
   và các pin của Preview trước khi thực thi. Lịch sử Production giữ ID lần
   deploy Staging làm nguồn và hiển thị kết quả thực tế.
+- Workload mới đọc biến và secret theo tên khóa được khai báo trong Settings
+  của Production. Giá trị riêng của Staging phải được chuyển thành tham chiếu
+  trước khi có thể đưa bản đó lên. Preview chỉ đọc và có thể chạy lại sau khi
+  bổ sung khóa còn thiếu.

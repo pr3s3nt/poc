@@ -69,6 +69,7 @@ const (
 	codeNotFound                  = "NOT_FOUND"
 	codeRequestTooLarge           = "REQUEST_TOO_LARGE"
 	codeStaleVersion              = "STALE_VERSION"
+	codePromotionBlocked          = "PROMOTION_BLOCKED"
 	codeStalePreview              = "STALE_PREVIEW"
 	codeEnvironmentBusy           = "ENVIRONMENT_BUSY"
 	codeConnectionUnavailable     = "CONNECTION_UNAVAILABLE"
@@ -155,6 +156,7 @@ var publicErrors = map[string]publicError{
 	codeNotFound:                        {http.StatusNotFound, "not found"},
 	codeRequestTooLarge:                 {http.StatusRequestEntityTooLarge, "the request is too large"},
 	codeStaleVersion:                    {http.StatusConflict, "the data changed since it was loaded"},
+	codePromotionBlocked:                {http.StatusUnprocessableEntity, "the release cannot be promoted"},
 	codeStalePreview:                    {http.StatusConflict, "the preview is stale"},
 	codeEnvironmentBusy:                 {http.StatusConflict, "the environment is busy with another operation"},
 	codeConnectionUnavailable:           {http.StatusUnprocessableEntity, "the connection is not available"},
@@ -246,6 +248,8 @@ var (
 		string(planning.StageSchedule): true,
 	}
 	trustedReasons = map[string]bool{
+		"INVALID_SOURCE": true, "NO_CURRENT_RELEASE": true, "IMAGE_DIGEST_REQUIRED": true,
+		"WORKLOAD_CONFIGURATION": true, "PRODUCTION_CONFIGURATION": true, "PRODUCTION_PENDING_CHANGES": true, "PRODUCTION_TARGET_REQUIRED": true,
 		planning.ReasonWorkloadExists: true, planning.ReasonWorkloadNotCurrent: true, planning.ReasonBeforeMismatch: true,
 		planning.ReasonUnconfigured:     true,
 		planning.ReasonStorageImmutable: true, planning.ReasonRendererNoMatch: true, planning.ReasonRendererAmbiguous: true, planning.ReasonRendererUnavailable: true,
@@ -280,6 +284,9 @@ func safeParams(in map[string]string) map[string]string {
 	}
 	if v, ok := in["reason"]; ok && trustedReasons[v] {
 		out["reason"] = v
+	}
+	if v := in["configKey"]; technicalID.MatchString(v) && len(v) <= 128 {
+		out["configKey"] = v
 	}
 	if v, ok := in["file"]; ok && safeBundleFile.MatchString(v) && len(v) <= 256 {
 		out["file"] = v

@@ -1,6 +1,7 @@
 package http
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -21,6 +22,23 @@ import (
 func (s *Server) handleListOperations(w http.ResponseWriter, r *http.Request) {
 	_, appKey, envKey, ok := s.scopedEnvironment(w, r)
 	if !ok {
+		return
+	}
+	if operationID := r.URL.Query().Get("operationId"); operationID != "" {
+		if !ids.ValidUUID(operationID) {
+			writeCode(w, codeInvalidRequest, "operationId")
+			return
+		}
+		op, err := s.store.GetOperation(r.Context(), strings.ToLower(operationID))
+		if err != nil {
+			s.writeError(w, err)
+			return
+		}
+		if op.ApplicationKey != appKey || op.EnvironmentKey != envKey {
+			s.writeError(w, persistence.ErrNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"operations": []operationView{operationViewOf(op)}})
 		return
 	}
 	if requestID := r.URL.Query().Get("reviewRequestId"); requestID != "" {
@@ -50,10 +68,31 @@ func (s *Server) handleListOperations(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, err)
 		return
 	}
+	var currentSetID string
+	if envKey == "staging" {
+		env, err := s.store.GetEnvironment(r.Context(), appKey, envKey)
+		if err != nil {
+			s.writeError(w, err)
+			return
+		}
+		if !env.Busy() {
+			currentSetID = env.CurrentDeploymentSetID
+		}
+	}
 	views := make([]operationView, 0, len(ops))
 	for _, op := range ops {
 		view := operationViewOf(op)
 		view.PodWaits = podWaitsOf(op)
+		if currentSetID != "" && op.Kind == environment.OpDeploy {
+			if view.SuccessfulRelease {
+				var snapshot struct {
+					DeploymentSetID string `json:"deploymentSetId"`
+				}
+				raw, err := json.Marshal(op.Detail["releaseSnapshot"])
+				view.CurrentRelease = err == nil && json.Unmarshal(raw, &snapshot) == nil && snapshot.DeploymentSetID == currentSetID
+			}
+			currentSetID = ""
+		}
 		views = append(views, view)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"operations": views})

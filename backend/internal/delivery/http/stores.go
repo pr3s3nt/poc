@@ -17,6 +17,7 @@ import (
 	"orchestrator/internal/domain/progress"
 	"orchestrator/internal/domain/secretstore"
 	"orchestrator/internal/domain/workloadwait"
+	"orchestrator/internal/platform/ids"
 	"orchestrator/internal/ports/persistence"
 )
 
@@ -176,17 +177,20 @@ func (s *Server) handleSetSecretStore(w http.ResponseWriter, r *http.Request) {
 
 // operationView is the safe projection of an Environment operation claim.
 type operationView struct {
-	Progress        progress.Record `json:"progress"`
-	ID              string          `json:"id"`
-	ReviewRequestID string          `json:"reviewRequestId,omitempty"`
-	Kind            string          `json:"kind"`
-	Status          string          `json:"status"`
-	Stage           string          `json:"stage,omitempty"`
-	StartedAt       time.Time       `json:"startedAt"`
-	UpdatedAt       time.Time       `json:"updatedAt"`
-	HeartbeatAt     time.Time       `json:"heartbeatAt"`
-	Failure         string          `json:"failure,omitempty"`
-	Recoverable     bool            `json:"recoverable"`
+	CurrentRelease             bool            `json:"currentRelease,omitempty"`
+	SuccessfulRelease          bool            `json:"successfulRelease,omitempty"`
+	PromotionSourceOperationID string          `json:"promotionSourceOperationId,omitempty"`
+	Progress                   progress.Record `json:"progress"`
+	ID                         string          `json:"id"`
+	ReviewRequestID            string          `json:"reviewRequestId,omitempty"`
+	Kind                       string          `json:"kind"`
+	Status                     string          `json:"status"`
+	Stage                      string          `json:"stage,omitempty"`
+	StartedAt                  time.Time       `json:"startedAt"`
+	UpdatedAt                  time.Time       `json:"updatedAt"`
+	HeartbeatAt                time.Time       `json:"heartbeatAt"`
+	Failure                    string          `json:"failure,omitempty"`
+	Recoverable                bool            `json:"recoverable"`
 	// PodWaits is the re-validated, value-free Pod wait state recorded by
 	// readiness and rollout waits (UC-08 BR-11, UC-06 CD-11). Only the
 	// operations list includes it; busy responses never carry details.
@@ -228,8 +232,15 @@ func podWaitsOf(op environment.Operation) []podWaitView {
 }
 
 func operationViewOf(op environment.Operation) operationView {
+	_, hasRelease := op.Detail["releaseSnapshot"]
+	source, _ := op.Detail["promotionSourceOperationId"].(string)
+	if !ids.ValidUUID(source) {
+		source = ""
+	}
 	return operationView{
-		Progress: progress.Read(op.Detail["progress"]), ID: op.ID, ReviewRequestID: op.ReviewRequestID, Kind: string(op.Kind), Status: string(op.Status), Stage: op.Stage, StartedAt: op.StartedAt, UpdatedAt: op.UpdatedAt,
+		SuccessfulRelease:          hasRelease && op.Kind == environment.OpDeploy && op.Status == environment.OpSucceeded,
+		PromotionSourceOperationID: source,
+		Progress:                   progress.Read(op.Detail["progress"]), ID: op.ID, ReviewRequestID: op.ReviewRequestID, Kind: string(op.Kind), Status: string(op.Status), Stage: op.Stage, StartedAt: op.StartedAt, UpdatedAt: op.UpdatedAt,
 		HeartbeatAt: op.HeartbeatAt, Failure: op.Failure, Recoverable: op.Status == environment.OpInterrupted,
 	}
 }

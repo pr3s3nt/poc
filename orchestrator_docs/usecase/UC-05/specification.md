@@ -328,3 +328,9 @@ cluster/account pins; preserve PREEXISTING ownership and legacy existing-gateway
 revisions. Echo performs metadata transformation only. Real Gateway admission
 checks remain before workload rendering/publication; cluster authentication
 continues through the dedicated existing-cluster driver and Driver Account.
+
+## Preview đưa bản Staging lên Production
+
+Áp dụng [quy tắc phát hành của UC-06](../UC-06/specification.md#đưa-bản-staging-lên-production--issue-105).
+Đọc nguồn và đích trên một snapshot. Preview hiển thị image trước/sau, thao tác
+thêm/sửa/gỡ và đích Production. Token gắn ID và digest nguồn với pin Production.

@@ -60,7 +60,7 @@ export function listDeployments(app: string, env: EnvironmentKey, status?: Deplo
   return api<{ deployments: Deployment[] }>(`${scopePath(app, env)}${query}`);
 }
 
-export type ReviewOperation = { id: string; reviewRequestId?: string; kind?: string; status: string; stage?: string; podWaits?: PodWaitGroup[]; progress?: ExecutionRecord };
+export type ReviewOperation = { currentRelease?: boolean; successfulRelease?: boolean; promotionSourceOperationId?: string; startedAt?: string; id: string; reviewRequestId?: string; kind?: string; status: string; stage?: string; podWaits?: PodWaitGroup[]; progress?: ExecutionRecord };
 export const listReviewOperations = (app: string, env: EnvironmentKey, requestId?: string) => api<{ operations: ReviewOperation[] }>(`/applications/${encodeURIComponent(app)}/environments/${env}/operations${requestId ? `?reviewRequestId=${encodeURIComponent(requestId)}` : ''}`);
 
 const text = (value: unknown): value is string => typeof value === 'string';
@@ -85,3 +85,6 @@ export async function getDeployment(app: string, env: EnvironmentKey, id: string
   const raw = await api<DeploymentDetail & { resourceProgress?: unknown }>(`${scopePath(app, env)}/${encodeURIComponent(id)}`);
   return { ...raw, resourceProgress: parseResourceProgress(raw.resourceProgress) };
 }
+
+export const getReleaseOperation = (app: string, env: EnvironmentKey, operationId: string) =>
+  api<{ operations: ReviewOperation[] }>(`/applications/${encodeURIComponent(app)}/environments/${env}/operations?operationId=${encodeURIComponent(operationId)}`);

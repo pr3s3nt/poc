@@ -2688,3 +2688,13 @@ Both login methods, account/Application identities and the restored state were
 verified. The previous installation workloads are stopped and their storage is
 retained for rollback. See the
 [migration verification](verification/2026-11-25-kubernetes-only-deployment.md).
+
+## Staging → Production release promotion — issue #105
+
+Implemented on `features/staging-production-promotion`. The Console can review a
+retained Staging release against Production with immutable image references.
+Production environment variables and secrets are resolved by name. Existing
+workloads retain Production bindings and runtime settings. Newly added workloads
+use portable references and target template defaults. Mutable tags and
+environment-specific inputs that cannot be resolved safely block Preview.
+See [UC-06](usecase/UC-06/specification.md#đưa-bản-staging-lên-production--issue-105).

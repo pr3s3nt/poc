@@ -30,6 +30,7 @@ const messageTable = {
   NOT_FOUND: t('shared.errors.thisItemWasNotFound'),
   REQUEST_TOO_LARGE: t('shared.errors.theSubmittedContentIsToo'),
   STALE_VERSION: t('shared.errors.theDataChangedSinceIt'),
+  PROMOTION_BLOCKED: t('promotion.blocked'),
   STALE_PREVIEW: t('shared.errors.thePreviewIsStalePreview'),
   ENVIRONMENT_BUSY: t('shared.errors.theEnvironmentIsBusyWith'),
   CONNECTION_UNAVAILABLE: t('shared.errors.theConnectionIsInvalidOr'),
@@ -114,7 +115,9 @@ export const cleanupReasonLabels: Readonly<Record<CleanupReason, string>> = Obje
   METADATA_SYNC_PENDING: t('shared.errors.synchronizationOfTheResourcesState'),
   INFRASTRUCTURE_UNAVAILABLE: t('shared.errors.theStateServiceModulesCredentials'),
 });
-export interface ErrorParams { stage?: PlannerStage; reason?: PlannerReason; cleanupReason?: CleanupReason; resourceType?: string; file?: string }
+const promotionReasons = ['INVALID_SOURCE', 'NO_CURRENT_RELEASE', 'IMAGE_DIGEST_REQUIRED', 'WORKLOAD_CONFIGURATION', 'PRODUCTION_CONFIGURATION', 'PRODUCTION_PENDING_CHANGES', 'PRODUCTION_TARGET_REQUIRED'] as const;
+
+export interface ErrorParams { promotionReason?: typeof promotionReasons[number]; configKey?: string; stage?: PlannerStage; reason?: PlannerReason; cleanupReason?: CleanupReason; resourceType?: string; file?: string }
 
 // A bundle-relative file name of a TEMPLATE_SOURCE_INVALID error.
 const bundleFile = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+){0,7}$/;
@@ -175,12 +178,17 @@ export function safeParams(params: unknown): ErrorParams | undefined {
   else if (typeof source.reason === 'string' && (cleanupReasons as readonly string[]).includes(source.reason)) out.cleanupReason = source.reason as CleanupReason;
   if (typeof source.resourceType === 'string' && technicalID.test(source.resourceType)) out.resourceType = source.resourceType;
   if (typeof source.file === 'string' && source.file.length <= 256 && bundleFile.test(source.file)) out.file = source.file;
-  return out.stage || out.reason || out.cleanupReason || out.resourceType || out.file ? out : undefined;
+  out.promotionReason = promotionReasons.find((reason) => reason === source.reason);
+  if (typeof source.configKey === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(source.configKey)) out.configKey = source.configKey;
+  return out.promotionReason || out.configKey || out.stage || out.reason || out.cleanupReason || out.resourceType || out.file ? out : undefined;
 }
 
 /** Vietnamese text for a code/status; never uses backend sentences. */
 export function messageFor(status: number, code?: string, params?: ErrorParams, field?: string): string {
   const base = (knownCode(code) ? errorMessages[code] : undefined) ?? fallbackByStatus(status);
+  if (code === 'PROMOTION_BLOCKED' && params?.promotionReason) {
+    return t(`promotion.reason.${params.promotionReason}`, { key: params.configKey });
+  }
   if (code === 'INVALID_WORKLOAD' && params?.resourceType) {
     return t('shared.errors.baseParametersOfTheResourceType', { base, resourceType: params.resourceType });
   }

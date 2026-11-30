@@ -1587,3 +1587,10 @@ installation opt-in and invokes the
 The [owner CLI](../../backend/internal/adapters/postgres/application_purge.go)
 uses the same routine during maintenance.
 See the [operator runbook](../operations/application-database-purge.md).
+
+## Release promotion — issue #105
+
+`backend/internal/application/pending/promotion.go` builds transient Production
+changes from a retained Staging set and target configuration. The existing
+Preview/Deploy handlers carry the source operation ID and use the Production
+claim. `ApplicationHomePage` and `ReleaseHistory` expose the two entry points.
