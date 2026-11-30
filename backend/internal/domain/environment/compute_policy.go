@@ -29,46 +29,39 @@ func (m ModuleSpec) ValidateComputePolicy() error {
 		return nil
 	}
 	for _, c := range m.Containers {
-		if err := c.Resources.ValidateComputePolicy(); err != nil {
-			return err
+		r := c.Resources
+		if r == nil {
+			continue
 		}
-	}
-	return nil
-}
-
-// ValidateComputePolicy validates a container's declared requests and limits.
-func (r *ContainerResourceRequirements) ValidateComputePolicy() error {
-	if r == nil {
-		return nil
-	}
-	for _, dimension := range []string{"cpu", "memory"} {
-		request, limit := "", ""
-		if r.Requests != nil {
-			if dimension == "cpu" {
-				request = r.Requests.CPU
-			} else {
-				request = r.Requests.Memory
+		for _, dimension := range []string{"cpu", "memory"} {
+			request, limit := "", ""
+			if r.Requests != nil {
+				if dimension == "cpu" {
+					request = r.Requests.CPU
+				} else {
+					request = r.Requests.Memory
+				}
 			}
-		}
-		if r.Limits != nil {
-			if dimension == "cpu" {
-				limit = r.Limits.CPU
-			} else {
-				limit = r.Limits.Memory
+			if r.Limits != nil {
+				if dimension == "cpu" {
+					limit = r.Limits.CPU
+				} else {
+					limit = r.Limits.Memory
+				}
 			}
-		}
-		a, b := 0.0, 0.0
-		var ok bool
-		if request != "" {
-			a, ok = policyQuantity(request)
-			if !ok {
-				return fmt.Errorf("%w: invalid request", ErrExecution)
+			a, b := 0.0, 0.0
+			var ok bool
+			if request != "" {
+				a, ok = policyQuantity(request)
+				if !ok {
+					return fmt.Errorf("%w: invalid request", ErrExecution)
+				}
 			}
-		}
-		if limit != "" {
-			b, ok = policyQuantity(limit)
-			if !ok || b < a {
-				return fmt.Errorf("%w: limit must cover request", ErrExecution)
+			if limit != "" {
+				b, ok = policyQuantity(limit)
+				if !ok || b < a {
+					return fmt.Errorf("%w: limit must cover request", ErrExecution)
+				}
 			}
 		}
 	}

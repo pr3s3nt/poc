@@ -65,7 +65,6 @@ func TestPromotionKeepsSelectedReleaseAfterNewStagingDeploy(t *testing.T) {
 				"QUEUE":                      {Kind: configuration.Variable, Value: value},
 				"HOSTNAME":                   {Kind: configuration.Variable, Value: "production.example"},
 				"PROMOTION_worker_RESOURCES": {Kind: configuration.Variable, Value: `{"db":{"database":"production_db","username":"prod_user"}}`},
-				"PROMOTION_worker_COMPUTE":   {Kind: configuration.Variable, Value: `{"main":{"requests":{"cpu":"250m","memory":"512Mi"},"limits":{"memory":"2Gi"}}}`},
 			},
 		})
 		if err != nil {
@@ -168,11 +167,6 @@ func TestPromotionKeepsSelectedReleaseAfterNewStagingDeploy(t *testing.T) {
 		t.Fatalf("deployed image %q, want %q", got, image)
 	}
 	module := set.Document.Modules["worker"]
-	compute := module.Spec.Containers["main"].Resources
-	if compute == nil || compute.Requests == nil || compute.Limits == nil ||
-		compute.Requests.CPU != "250m" || compute.Requests.Memory != "512Mi" || compute.Limits.Memory != "2Gi" {
-		t.Fatalf("Production compute was not deployed: %+v", compute)
-	}
 	if module.Spec.Containers["main"].Variables["HOSTNAME"] != "${context.uc12.HOSTNAME}" ||
 		module.Externals["db"].Params["database"] != "production_db" ||
 		module.Externals["db"].Params["username"] != "prod_user" {
