@@ -2,13 +2,75 @@ name: Product CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
 
 permissions:
   contents: read
 
+concurrency:
+  group: product-ci-${{ github.event.action == 'edited' && github.event.changes.base == null && github.run_id || github.event_name }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
+  scope:
+    if: github.event.action != 'edited' || github.event.changes.base != null
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.route.outputs.run }}
+      backend: ${{ steps.route.outputs.backend }}
+      frontend: ${{ steps.route.outputs.frontend }}
+      bootstrap: ${{ steps.route.outputs.bootstrap }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: route
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/* && "$GITHUB_REF_NAME" != main ]]; then
+            # PR runs validate the merge result. On API failure keep the push checks.
+            if prs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f "head=$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" --jq 'length') && (( prs > 0 )); then
+              echo "Push checks delegated to the open PR."
+              exit 0
+            fi
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          backend=false frontend=false bootstrap=false
+          if [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/tags/* ]] ||
+             ! git diff --no-renames --name-only -z "${BASE:-origin/main}...$HEAD_SHA" > "$RUNNER_TEMP/paths"; then
+            backend=true frontend=true bootstrap=true
+          else
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                backend/template-sources/standard/*|backend/internal/adapters/terraform/modules/*) backend=true ;;
+                *.md|orchestrator_docs/*.puml|orchestrator_docs/*.png|orchestrator_docs/*.webm) ;;
+                frontend/src/features/platform/inlineTemplates.ts|frontend/test/e2e/*) frontend=true; backend=true ;;
+                frontend/*) frontend=true ;;
+                backend/*) backend=true ;;
+                scripts/bootstrap/*|e2e/*) bootstrap=true ;;
+                *) backend=true; frontend=true; bootstrap=true; break ;;
+              esac
+            done < "$RUNNER_TEMP/paths"
+          fi
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          echo "bootstrap=$bootstrap" >> "$GITHUB_OUTPUT"
+
+  documentation:
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
+    uses: ./.github/workflows/documentation.yml
+
   backend:
+    needs: scope
+    if: needs.scope.outputs.backend == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -76,6 +138,8 @@ jobs:
         run: go test -p 1 -race ./internal/planning ./test/e2e ./test/conformance
 
   frontend:
+    needs: scope
+    if: needs.scope.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -107,6 +171,8 @@ jobs:
         run: npm run build
 
   bootstrap:
+    needs: scope
+    if: needs.scope.outputs.bootstrap == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
