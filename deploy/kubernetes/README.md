@@ -223,6 +223,19 @@ encryption key and verify the restored encrypted state can be read.
 
 ## Upgrade and backup
 
+For staging installed in `~/.orchestrator-staging`, update the image references
+in `~/.orchestrator-staging/config.json` to images already published to your
+registry. From any directory, run the script by its path in your checkout:
+
+```sh
+/path/to/poc/scripts/kubernetes/upgrade-staging.sh
+```
+
+The script reads the staging context from the config, uses `~/.kube/config`,
+installs the runner dependencies and creates a private backup directory under
+`~/.orchestrator-staging-backups/` for each upgrade. Schedule downtime for the
+Console and API while the installer performs the backup and rollout.
+
 Review target image references and configuration first and have the matching
 private installation inputs. If using staging tags, choose a new version tag for
 each changed image. Repointing a tag in the registry can change the image pulled
