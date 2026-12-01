@@ -129,3 +129,13 @@ it('maps the resource deletion codes to specific Vietnamese text and keeps only 
   expect(unknown.message).toBe(errorMessages.CLEANUP_REFUSED);
   expect(unknown.message).not.toContain('hunter2');
 });
+
+it('shows the workload, blocking field and next step for promotion, with fallback for older servers', async () => {
+  const reason = 'WORKLOAD_CONFIGURATION';
+  respond({ code: 'PROMOTION_BLOCKED', params: { reason, workload: 'worker', detail: 'SERVICE_ACCOUNT' } }, 409);
+  expect((await failure()).message).toMatch(/worker.*serviceAccountName.*Production/);
+  for (const params of [{ reason }, { reason, workload: 'bad/value', detail: 'VOLUMES' }, { reason, workload: 'worker', detail: 'raw value' }]) {
+    respond({ code: 'PROMOTION_BLOCKED', params }, 409);
+    expect((await failure()).message).toBe('Cấu hình workload chưa phù hợp để đưa lên Production.');
+  }
+});

@@ -25,6 +25,8 @@ var serviceReference = regexp.MustCompile(`\$\{context\.service\.([A-Za-z0-9_-]+
 // workload, alias, key or value content.
 var ErrReferenceRewriteUnsafe = errors.New("workloadconfig: references cannot be rewritten without losing configuration")
 
+var ErrUnprovenLiteral = errors.New("workloadconfig: legacy literal binding cannot be shown in editor")
+
 // ReconstructWorkload exposes only reference-based workload configurations to the
 // UC-16 editor. Legacy literals may contain secrets and are never returned.
 func ReconstructWorkload(workload string, module environment.Module, set environment.Document, aliases ...environment.WorkloadResourceAliases) (map[string]any, error) {
@@ -458,7 +460,7 @@ func reconstruct(workload string, module environment.Module, set environment.Doc
 		for key, value := range container.Variables {
 			isReference := value != "" && (setReference.FindString(value) == value || configReference.FindString(value) == value || serviceReference.FindString(value) == value)
 			if !literals && !isReference && !(proven != nil && !hasUnescapedPlaceholder(value) && proven(name, key, value)) {
-				return nil, fmt.Errorf("workloadconfig: legacy literal binding cannot be shown in editor")
+				return nil, ErrUnprovenLiteral
 			}
 			mapped, err := b.mapString(value)
 			if err != nil {

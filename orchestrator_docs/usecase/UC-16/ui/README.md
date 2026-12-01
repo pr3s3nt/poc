@@ -43,3 +43,7 @@ T25 chỉ nhận `publicRoutes`, từ chối import/draft `publicPort` mà khôn
 [T30 HTTP mapping](api-mapping.md) dẫn tới shared OC-12 contract.
 
 - [Workload catalog — original home → picker → editor, design review](workload-catalog.md).
+
+Trong màn hình thêm workload, chọn **Nhập Workload** rồi **Nhập bằng form**
+khi hai ô tài liệu còn trống sẽ mở lại form ngay. Nếu chỉ có extension,
+Console giữ nội dung và yêu cầu bổ sung tài liệu Workload hoặc xóa extension.

@@ -542,3 +542,8 @@ continues through the dedicated existing-cluster driver and Driver Account.
   của Production. Giá trị riêng của Staging phải được chuyển thành tham chiếu
   trước khi có thể đưa bản đó lên. Preview chỉ đọc và có thể chạy lại sau khi
   bổ sung khóa còn thiếu.
+
+Khi Preview hoặc Deploy chặn promotion vì cấu hình workload, Console hiển thị
+tên workload, phần cấu hình bị chặn và hướng kiểm tra. API chỉ trả định danh
+workload và loại lỗi đã cho phép, không trả giá trị biến, nội dung secret hoặc
+thông báo lỗi thô. Điều kiện chấp nhận promotion giữ theo quy tắc ở trên.

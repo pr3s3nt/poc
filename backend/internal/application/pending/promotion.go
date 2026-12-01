@@ -2,6 +2,7 @@ package pending
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"sort"
 
@@ -20,8 +21,14 @@ var environmentReference = regexp.MustCompile(`^\${context\.uc12\.([A-Za-z_][A-Z
 
 // PromotionError carries a fixed, value-free explanation for the Console.
 type PromotionError struct {
-	Reason string
-	Key    string
+	Reason   string
+	Workload string
+	Detail   string
+	Key      string
+}
+
+func workloadPromotionError(id, detail string) *PromotionError {
+	return &PromotionError{Reason: "WORKLOAD_CONFIGURATION", Workload: id, Detail: detail}
 }
 
 func (e *PromotionError) Error() string { return "promotion: " + e.Reason }
@@ -92,7 +99,7 @@ func promotionDrafts(ctx context.Context, st persistence.Store, workloads *workl
 			document = production.Document
 			proofs, aliases = production.LiteralProofs.ProverFor(id), production.ResourceAliases[id]
 		}
-		merged, err := promotionModule(module, destination, exists, sourceConfig, config, document)
+		merged, err := promotionModule(id, module, destination, exists, sourceConfig, config, document)
 		if err != nil {
 			return ReleaseSnapshot{}, nil, err
 		}
@@ -101,11 +108,14 @@ func promotionDrafts(ctx context.Context, st persistence.Store, workloads *workl
 		}
 		raw, err := workloadconfig.ReconstructWorkloadProven(id, merged, document, proofs, aliases)
 		if err != nil {
-			return ReleaseSnapshot{}, nil, &PromotionError{Reason: "WORKLOAD_CONFIGURATION"}
+			if errors.Is(err, workloadconfig.ErrUnprovenLiteral) {
+				return ReleaseSnapshot{}, nil, workloadPromotionError(id, "VARIABLE")
+			}
+			return ReleaseSnapshot{}, nil, workloadPromotionError(id, "REFERENCES")
 		}
 		raw, _, err = workloads.ResolveDefaults(ctx, app, target.Key, raw)
 		if err != nil {
-			return ReleaseSnapshot{}, nil, &PromotionError{Reason: "WORKLOAD_CONFIGURATION"}
+			return ReleaseSnapshot{}, nil, workloadPromotionError(id, "DEFAULTS")
 		}
 		drafts[id] = environment.WorkloadDraft{ApplicationKey: app, EnvironmentKey: target.Key, WorkloadID: id, State: environment.DraftUpsert, Workload: raw}
 	}
@@ -117,11 +127,11 @@ func promotionDrafts(ctx context.Context, st persistence.Store, workloads *workl
 	return source, drafts, nil
 }
 
-func promotionModule(source, target environment.Module, exists bool, sourceConfig, targetConfig configuration.Revision, document environment.Document) (environment.Module, error) {
+func promotionModule(id string, source, target environment.Module, exists bool, sourceConfig, targetConfig configuration.Revision, document environment.Document) (environment.Module, error) {
 	result := source
 	if exists {
 		if source.WorkloadClass() != target.WorkloadClass() {
-			return environment.Module{}, &PromotionError{Reason: "WORKLOAD_CONFIGURATION"}
+			return environment.Module{}, workloadPromotionError(id, "CLASS")
 		}
 		result = target
 	} else {
@@ -129,15 +139,22 @@ func promotionModule(source, target environment.Module, exists bool, sourceConfi
 		for _, resources := range []map[string]environment.ResourceEntry{source.Externals, document.Shared} {
 			for _, entry := range resources {
 				if len(entry.Params) != 0 {
-					return environment.Module{}, &PromotionError{Reason: "WORKLOAD_CONFIGURATION"}
+					return environment.Module{}, workloadPromotionError(id, "RESOURCE_PARAMS")
 				}
 			}
 		}
 		result.Spec.Replicas = nil
 		result.Annotations = nil
 		if execution := source.Spec.Execution.Clone(); execution != nil {
-			if len(execution.Inputs) != 0 || execution.ServiceAccountName != "" || len(execution.Volumes) != 0 || len(execution.VolumeClaimTemplates) != 0 {
-				return environment.Module{}, &PromotionError{Reason: "WORKLOAD_CONFIGURATION"}
+			switch {
+			case len(execution.Inputs) != 0:
+				return environment.Module{}, workloadPromotionError(id, "INPUTS")
+			case execution.ServiceAccountName != "":
+				return environment.Module{}, workloadPromotionError(id, "SERVICE_ACCOUNT")
+			case len(execution.Volumes) != 0:
+				return environment.Module{}, workloadPromotionError(id, "VOLUMES")
+			case len(execution.VolumeClaimTemplates) != 0:
+				return environment.Module{}, workloadPromotionError(id, "CLAIMS")
 			}
 			execution.TemplateDefaults = nil
 			result.Spec.Execution = execution
@@ -166,7 +183,7 @@ func promotionModule(source, target environment.Module, exists bool, sourceConfi
 			for k, v := range container.Variables {
 				if _, ok := vars[k]; !ok {
 					if environmentReference.FindStringSubmatch(v) == nil {
-						return environment.Module{}, &PromotionError{Reason: "WORKLOAD_CONFIGURATION"}
+						return environment.Module{}, workloadPromotionError(id, "VARIABLE")
 					}
 					vars[k] = v
 				}

@@ -284,3 +284,34 @@ func TestUncertainAccountOutcomeIsAStableRetryAfterReloadCode(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, body)
 	}
 }
+
+func TestPromotionWorkloadDetailIsBounded(t *testing.T) {
+	for _, tc := range []struct {
+		workload, detail string
+		valid            bool
+	}{
+		{"worker", "SERVICE_ACCOUNT", true},
+		{"bad/worker", "VOLUMES", false},
+		{"worker", "unexpected detail", false},
+	} {
+		rec := httptest.NewRecorder()
+		(&Server{}).writePendingError(rec, &pending.PromotionError{Reason: "WORKLOAD_CONFIGURATION", Workload: tc.workload, Detail: tc.detail})
+		var body struct {
+			Code   string
+			Params map[string]string
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Code != codePromotionBlocked || body.Params["reason"] != "WORKLOAD_CONFIGURATION" {
+			t.Fatal(body)
+		}
+		if tc.valid {
+			if body.Params["workload"] != tc.workload || body.Params["detail"] != tc.detail {
+				t.Fatal(body)
+			}
+		} else if body.Params["workload"] != "" || body.Params["detail"] != "" {
+			t.Fatal(body)
+		}
+	}
+}

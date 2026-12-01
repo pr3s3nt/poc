@@ -285,6 +285,12 @@ func safeParams(in map[string]string) map[string]string {
 	if v, ok := in["reason"]; ok && trustedReasons[v] {
 		out["reason"] = v
 	}
+	if in["reason"] == "WORKLOAD_CONFIGURATION" && technicalID.MatchString(in["workload"]) {
+		switch in["detail"] {
+		case "CLASS", "RESOURCE_PARAMS", "INPUTS", "SERVICE_ACCOUNT", "VOLUMES", "CLAIMS", "VARIABLE", "REFERENCES", "DEFAULTS":
+			out["workload"], out["detail"] = in["workload"], in["detail"]
+		}
+	}
 	if v := in["configKey"]; technicalID.MatchString(v) && len(v) <= 128 {
 		out["configKey"] = v
 	}
