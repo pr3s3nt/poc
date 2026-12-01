@@ -48,9 +48,14 @@ try{
  const appPath=`/applications/${input.applicationKey}/environments/staging`;const home=()=>page.goto(`${config.baseURL}/ui/applications/${input.applicationKey}`);
  const apps=(await get('/applications')).applications;const app=apps.find(a=>a.key===input.applicationKey);input.namespace=app.environments.find(e=>e.key==='staging').namespaceIdentity ?? `app-${input.applicationKey}-staging`;
  writeFileSync(`${evidence}/scope.json`,JSON.stringify({runId,applicationKey:input.applicationKey,namespace:input.namespace,context:input.kube.context,buildRef:process.env.WC_BUILD_REF,gitSourceRef:source.ref},null,2));
+ async function chooseController(kind){
+  await page.getByRole('button',{name:'Hiện nâng cao Workload',exact:true}).click();
+  await page.locator('summary').filter({hasText:'Cấu hình ít thay đổi'}).click();
+  await page.getByLabel('Kiểu thực thi',{exact:true}).selectOption(kind);
+ }
  async function createStateful(){
- await page.getByRole('button',{name:'+ Thêm Workload',exact:true}).click();await expect(page.getByRole('dialog',{name:'Chọn loại workload'})).toBeVisible();await page.screenshot({path:`${evidence}/picker.png`});
- await page.getByRole('button',{name:/Dịch vụ có dữ liệu/}).click();await page.getByLabel('Tên Workload',{exact:true}).fill('stateful');await page.getByLabel('Ảnh Container',{exact:true}).fill(process.env.WC_IMAGE??'busybox:1.37');
+ await page.getByRole('button',{name:'+ Thêm Workload',exact:true}).click();await chooseController('StatefulSet');
+ await page.getByLabel('Tên Workload',{exact:true}).fill('stateful');await page.getByLabel('Ảnh Container',{exact:true}).fill(process.env.WC_IMAGE??'busybox:1.37');
  await page.getByRole('button',{name:'Hiện nâng cao Container 1',exact:true}).click();await page.getByLabel('Lệnh (mỗi dòng một phần tử)',{exact:true}).fill('sh\n-c');await page.getByLabel('Tham số (mỗi dòng một phần tử)',{exact:true}).fill('test -f /data/proof || echo retained-'+runId+' > /data/proof; exec httpd -f -p 8080 -h /data');
  await page.getByRole('button',{name:'+ Thêm tài nguyên',exact:true}).click();
  // The shared dependency controls use explicit labels; no API fixture creates the PVC.
@@ -65,7 +70,7 @@ try{
 
  const saved=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/workloads/stateful'));
  await page.getByRole('button',{name:'Lưu draft Workload',exact:true}).click();const savedResponse=await saved;if(!savedResponse.ok())throw new Error(`save stateful ${savedResponse.status()} ${(await savedResponse.text()).slice(0,400)}`);
- record('picker-to-stateful-draft',true);
+ record('form-to-stateful-draft',true);
  }
  if(!(await get(`${appPath}/workloads`)).workloads.some(w=>w.id==='stateful')) await createStateful();
  async function deploy(){
@@ -97,7 +102,7 @@ try{
 
  await home();
  if(!(await get(`${appPath}/workloads`)).workloads.some(w=>w.id==='scheduled')){
-  await page.getByRole('button',{name:'+ Thêm Workload',exact:true}).click();await page.getByRole('button',{name:/Tác vụ theo lịch/}).click();
+  await page.getByRole('button',{name:'+ Thêm Workload',exact:true}).click();await chooseController('CronJob');
   await page.getByLabel('Tên Workload',{exact:true}).fill('scheduled');await page.getByLabel('Ảnh Container',{exact:true}).fill(process.env.WC_IMAGE??'busybox:1.37');
   await page.getByLabel('Lịch cron',{exact:true}).fill('* * * * *');await page.getByLabel('Múi giờ',{exact:true}).fill('UTC');
   await page.getByRole('button',{name:'Hiện nâng cao Container 1',exact:true}).click();await page.getByLabel('Lệnh (mỗi dòng một phần tử)',{exact:true}).fill('sh\n-c');await page.getByLabel('Tham số (mỗi dòng một phần tử)',{exact:true}).fill('echo catalog-scheduled-'+runId);

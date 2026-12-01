@@ -121,3 +121,11 @@ and independent sync/health/drift presentation. Required design, not implemented
 Home shows, per Environment tab, the actual endpoint URLs (`workload · URL`) of
 ready endpoint resources, or nothing when none exist. No address is derived from
 the Application name or key.
+
+### Tài liệu cho dev — issue #109
+
+Mục lục có 12 bài. Nhóm Triển khai Service dùng acceptance-app giải thích quan
+hệ Service/Workload và hướng dẫn từ Staging đến Production. Nhóm Cấu hình
+Service bao gồm Workload, image, biến/secret và database. Giữ hai ví dụ Passbolt
+và Keycloak. Nhóm Xử lý sự cố bao gồm Preview, tiến trình triển khai, truy cập
+web và Promote. Mỗi bài thao tác qua UI và giữ đường dẫn mở trực tiếp.

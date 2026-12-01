@@ -240,7 +240,6 @@ export const SCENARIOS = {
     const applicationId = await createApplication(h, applicationName, subdomain);
     mark('application-created');
     await h.click(page.getByRole('button', { name: '+ Thêm Workload', exact: true }));
-    await h.click(page.getByRole('dialog', { name: 'Chọn loại workload', exact: true }).getByRole('button', { name: 'Tự cấu hình / nhập Score', exact: true }));
     await expect(page.getByRole('button', { name: 'Nhập bằng form' })).toBeVisible();
     await h.type(form('Tên Workload'), 'api');
     await h.type(form('Ảnh Container'), 'example.invalid/api:v1');

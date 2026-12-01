@@ -51,12 +51,10 @@ try {
   if (!template) throw Error('Register the standard workload catalog first');
   await page.goto(`${config.baseURL}/ui/applications/${appId}`);
   await page.getByRole('button', { name: '+ Thêm Workload', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: 'Chọn loại workload', exact: true });
-  await expect(picker.locator('.application-card')).toHaveCount(templates.length);
-  await expect(picker.getByRole('button').filter({ hasText: template.labels.vi })).toBeVisible();
-  await page.screenshot({ path: join(evidence, 'catalog.png') });
-  check(`Catalog shows ${templates.length} real templates`);
-  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Tên Workload', { exact: true })).toBeVisible();
+  await page.screenshot({ path: join(evidence, 'workload-form.png') });
+  check('Add Workload opens the configuration form');
+  await page.getByRole('button', { name: 'Hủy', exact: true }).click();
 
   const workload = structuredClone(backend.workload);
   const alreadyMounted = workload.workloadExecution?.mounts?.some(m => m.path === '/data' && m.container === 'main');

@@ -13,7 +13,7 @@ try{
  console.log('PASS picker Cancel');
  await add.click();await p.keyboard.press('Escape');await p.getByRole('dialog').waitFor({state:'hidden',timeout:5000});
  console.log('PASS picker Escape/reopen');
- await add.click();await p.getByRole('dialog').getByRole('button',{name:/^Tự cấu hình/}).click();await p.getByLabel('Tên Workload',{exact:true}).waitFor();
+ await add.click();await p.getByLabel('Tên Workload',{exact:true}).waitFor();
  await p.getByRole('button',{name:'+ Thêm tài nguyên',exact:true}).waitFor();await p.getByRole('button',{name:'+ Thêm cổng',exact:true}).waitFor();
  await p.getByLabel('Tên Workload',{exact:true}).fill('endpoint-ui-check');await p.getByRole('button',{name:'+ Thêm cổng',exact:true}).click();
  await p.getByLabel('Tên cổng Service',{exact:true}).fill('http');await p.getByLabel('Cổng Service',{exact:true}).fill('8080');assert.equal(await p.getByLabel('Tên endpoint',{exact:true}).count(),0);

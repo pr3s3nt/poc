@@ -15,8 +15,7 @@ behavior hiện hành cho tới khi contracts và implementation được nghi�
 ## Main flow
 
 1. WC-01: Developer mở Application/Environment hiện tại, chọn Thêm Workload.
-2. WC-02: Dialog liệt kê template hợp lệ theo scope; tìm/lọc; Escape/Hủy giữ trang
-   gốc và focus. Không thêm một catalog landing page bắt buộc.
+2. WC-02: Thêm Workload mở trực tiếp form cấu hình trong đúng môi trường (issue #109).
 3. WC-03: Chọn template tạo local draft có version/defaults; chưa gọi provisioning.
 4. WC-04: Cấu hình image, container, Service/route, bindings, storage, health và
    resources. Scheduled job có lịch/timezone/policy thay cho replica/rollout UI.

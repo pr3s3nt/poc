@@ -57,3 +57,42 @@
     grid-template-columns: minmax(0, 680px);
   }
 }
+
+.documentation-menu h3 {
+  margin: 16px 0 4px;
+  font-size: 14px;
+}
+
+.documentation-layout article li + li {
+  margin-top: 6px;
+}
+
+.documentation-layout figure {
+  margin: 16px 0;
+}
+
+.documentation-layout figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.documentation-layout figcaption {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.guide-flow {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.guide-flow figcaption { font-weight: 600; }
+.guide-flow ol { display: flex; flex-wrap: wrap; gap: 12px; padding: 0; list-style: none; }
+.documentation-layout .guide-flow li { flex: 1 1 140px; padding: 10px; margin: 0; border-left: 3px solid #28749a; background: var(--canvas); }
+.guide-flow li span { display: block; margin-top: 4px; }
+.guide-flow p { margin-bottom: 0; }
+.guide-bindings { width: 100%; border-collapse: collapse; }
+.guide-bindings caption { text-align: left; margin-bottom: 8px; }
+.guide-bindings th, .guide-bindings td { text-align: left; padding: 6px; border-bottom: 1px solid var(--border); }
+.guide-topology { display: block; width: 100%; height: auto; margin-top: 8px; }

@@ -646,7 +646,7 @@ it('names a pinned Definition revision older than Active in Preview (issue #68)'
   expect(await screen.findByText('postgres-main đang dùng r1; bản mặc định là r2. Chọn trong Cài đặt môi trường để dùng.')).toBeVisible();
 });
 
-it('dismisses the Add Workload picker while templates are loading and lets it reopen',async()=>{
+it('opens the new workload form directly for the current environment',async()=>{
  vi.stubGlobal('fetch',vi.fn(async (input:string|URL|Request)=>{
   const url=String(input);if(url.endsWith('/workload-templates'))return new Promise<Response>(()=>{});
   if(url.endsWith('/workloads'))return Response.json({draftVersion:0,workloads:[]});
@@ -656,8 +656,8 @@ it('dismisses the Add Workload picker while templates are loading and lets it re
  }));
  const user=userEvent.setup();render(<ApplicationHomePage application={application}/>);
  const add=await screen.findByRole('button',{name:'+ Thêm Workload'});await user.click(add);
- await user.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Hủy'}));expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
- await user.click(add);expect(screen.getByRole('dialog')).toBeVisible();await user.keyboard('{Escape}');expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ expect(window.location.pathname).toBe('/ui/applications/catalog/environments/staging/workloads/new');
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 it('shows the current deployment step and warning on the main Environment page', async () => {

@@ -77,21 +77,20 @@ describe('developer onboarding shell (UC-00/UC-01)', () => {
     expect(window.location.pathname).toBe('/ui/docs/create-application');
     expect(link).toHaveAttribute('aria-current', 'page');
     const articleMenu = screen.getByRole('navigation', { name: 'Bài viết' });
-    const articleLink = within(articleMenu).getByRole('link', { name: 'Tạo dịch vụ' });
+    const articleLink = within(articleMenu).getByRole('link', { name: 'Triển khai Service đầu tiên lên Staging' });
     expect(articleLink).toHaveAttribute('href', '/ui/docs/create-application');
     expect(articleLink).toHaveAttribute('aria-current', 'page');
-    expect(within(articleMenu).getAllByRole('link').map((item) => item.textContent?.trim())).toEqual([
-      'Tạo dịch vụ', 'Tạo Workload', 'Viết và nhập file .env', 'Ví dụ triển khai Keycloak', 'Ví dụ triển khai Passbolt',
-    ]);
-    expect(screen.getByRole('heading', { name: 'Tạo dịch vụ', level: 1 })).toBeInTheDocument();
+    expect(within(articleMenu).getAllByRole('link')).toHaveLength(12);
+    expect(within(articleMenu).getAllByRole('heading', { level: 3 })).toHaveLength(4);
+    expect(screen.getByRole('heading', { name: 'Triển khai Service đầu tiên lên Staging', level: 1 })).toBeInTheDocument();
     expect(screen.getByText(/cấu hình CD mặc định đã được xác minh/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Mở biểu mẫu tạo dịch vụ' })).toHaveAttribute('href', '/ui/applications/new');
     expect(requests.every(({ method }) => method === 'GET')).toBe(true);
   });
 
   it.each([
-    ['create-workload', 'Tạo Workload', 'Lưu và triển khai'],
-    ['write-env-file', 'Viết và nhập file .env', 'Đánh dấu giá trị bí mật'],
+    ['create-workload', 'Thêm hoặc chỉnh sửa Workload', 'Lưu và triển khai'],
+    ['write-env-file', 'Cấu hình biến môi trường, nhập .env và dùng secret', 'Đánh dấu giá trị bí mật'],
     ['deploy-keycloak', 'Ví dụ triển khai Keycloak', '5. Kiểm tra Keycloak'],
     ['deploy-passbolt', 'Ví dụ triển khai Passbolt', '5. Kiểm tra Passbolt'],
   ])('opens a published article at %s and marks it current', async (slug, title, section) => {
@@ -118,11 +117,11 @@ describe('developer onboarding shell (UC-00/UC-01)', () => {
     window.history.replaceState({}, '', '/ui/docs/create-application');
     render(<App />);
     if (signedIn) {
-      expect(await screen.findByRole('heading', { name: 'Tạo dịch vụ', level: 1 })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Triển khai Service đầu tiên lên Staging', level: 1 })).toBeInTheDocument();
       expect(screen.getByRole('navigation', { name: 'Bài viết' })).toBeInTheDocument();
     } else {
       expect(await screen.findByLabelText('Mật khẩu')).toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: 'Tạo dịch vụ' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Triển khai Service đầu tiên lên Staging' })).not.toBeInTheDocument();
     }
   });
 
