@@ -12,7 +12,7 @@ export function CreateWorkloadGuide() {
         <li>{t('documentation.createWorkload.choose')}</li>
         <li>{t('documentation.createWorkload.container')}</li>
       </ol>
-      <p>{t('guide.worker.bindings')}</p>
+      <p>{t('guide.worker.bindings')} <a href={href({ name: 'documentation', article: 'connect-database' }) + '#reuse-resources'}>{t('guide.db.reuseTitle')}</a></p>
       <figure><img src={screenshot} alt={t('guide.add-workload.alt')} /><figcaption>{t('guide.add-workload.caption')}</figcaption></figure>
       <p>{t('documentation.createWorkload.naming')}</p>
     </ArticleSection>
@@ -39,6 +39,7 @@ export function CreateWorkloadGuide() {
         <img src={jobScreenshot} alt={t('guide.job-done.alt')} />
         <figcaption>{t('guide.job-done.caption')}</figcaption>
       </figure>
+      <a href={href({ name: 'documentation', article: 'promote-production' })}>{t('guide.promote-production.title')}</a>
     </ArticleSection>
   </>;
 }

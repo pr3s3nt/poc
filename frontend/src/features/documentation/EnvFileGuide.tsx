@@ -2,16 +2,22 @@ import { t } from '../../shared/i18n';
 import { ArticleSection } from './ArticleSection';
 
 const literalExample = [
-  'LOG_LEVEL=info',
   'ACCEPTANCE_CONFIG=acceptance-config-ok',
   'PORT=8080',
-  'CONTACT=@@team.example',
+  'ACCEPTANCE_CACHE_TTL_SECONDS=30',
 ].join('\n');
 
 const secretExample = '# @secret\nNEW_API_TOKEN=example-only-replace-me';
 
 export function EnvFileGuide() {
   return <>
+    <ArticleSection id="container-variables" title={t('guide.variables.title')}>
+      <ol>
+        <li>{t('guide.variables.open')}</li>
+        <li>{t('guide.variables.add')}</li>
+        <li>{t('guide.variables.check')}</li>
+      </ol>
+    </ArticleSection>
     <ArticleSection id="env-file-syntax" title={t('documentation.envFile.syntax')}>
       <p>{t('documentation.envFile.format', { format: 'NAME=value' })}</p>
       <pre><code>{literalExample}</code></pre>
@@ -24,10 +30,10 @@ export function EnvFileGuide() {
     <ArticleSection id="env-file-references" title={t('documentation.envFile.references')}>
       <p>{t('documentation.envFile.referenceRule')}</p>
       <ul>
-        <li><code>REGION=@variable.REGION</code> {t('documentation.envFile.variableReference')}</li>
-        <li><code>API_TOKEN=@secret.API_TOKEN</code> {t('documentation.envFile.secretReference')}</li>
-        <li><code>DB_HOST=@db.host</code> {t('documentation.envFile.resourceReference')}</li>
-        <li><code>BACKEND_ADDRESS=@service.backend.http</code> {t('documentation.envFile.serviceReference')}</li>
+        <li><code>ACCEPTANCE_SECRET_SHA256=@variable.ACCEPTANCE_SECRET_SHA256</code> {t('documentation.envFile.variableReference')}</li>
+        <li><code>ACCEPTANCE_SECRET=@secret.ACCEPTANCE_SECRET</code> {t('documentation.envFile.secretReference')}</li>
+        <li><code>PGHOST=@db.host</code> {t('documentation.envFile.resourceReference')}</li>
+        <li><code>BACKEND_URL=@service.backend.http</code> {t('documentation.envFile.serviceReference')}</li>
       </ul>
     </ArticleSection>
     <ArticleSection id="env-file-import" title={t('documentation.envFile.import')}>

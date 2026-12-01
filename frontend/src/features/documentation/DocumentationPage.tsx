@@ -6,6 +6,7 @@ import { t } from '../../shared/i18n';
 import { CreateApplicationGuide } from './CreateApplicationGuide';
 import { CreateWorkloadGuide } from './CreateWorkloadGuide';
 import { EnvFileGuide } from './EnvFileGuide';
+import { ResourceGuide } from './ResourceGuide';
 import { KeycloakGuide } from './KeycloakGuide';
 import { PassboltGuide } from './PassboltGuide';
 import './documentation.css';
@@ -17,7 +18,7 @@ const articles: Record<DocumentationArticle, { titleKey: string; Content?: Compo
   },
   'promote-production': { titleKey: 'guide.promote-production.title' },
   'update-image': { titleKey: 'guide.update-image.title' },
-  'connect-database': { titleKey: 'guide.connect-database.title' },
+  'connect-database': { titleKey: 'guide.connect-database.title', Content: ResourceGuide },
   'preview-error': { titleKey: 'guide.preview-error.title' },
   'deploy-pending': { titleKey: 'guide.deploy-pending.title' },
   'service-unreachable': { titleKey: 'guide.service-unreachable.title' },
