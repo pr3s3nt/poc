@@ -464,7 +464,13 @@ export function WorkloadEditorPage({ application, environment, workloadId, selec
     try {
       const [content, extensions] = await Promise.all([documentInputs.current.content, documentInputs.current.extensions]);
       if (at !== scope.current || attempt !== importAttempt.current) return;
-      if (!content.trim()) return;
+      if (!content.trim()) {
+        if (returnToForm) {
+          if (extensions.trim()) setError(t('workloads.score.missingDocument'));
+          else { setBlocked(false); setMode('form'); }
+        }
+        return;
+      }
       const result = await parseWorkloadImport(application.id, environment, content, extensions);
       if (at !== scope.current || attempt !== importAttempt.current) return;
       const advanced = needsScoreEditor(result.workload, types);

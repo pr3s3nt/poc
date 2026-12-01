@@ -20,6 +20,20 @@ function fixture(parse: (body: Record<string, string>) => Promise<Response>) {
  }));
  return calls;
 }
+it('returns from an empty new import and preserves an extension entered without a workload', async () => {
+ const calls = fixture(async () => Response.json({ workload: native }));
+ const user = userEvent.setup();
+ render(<WorkloadEditorPage application={application} environment="staging" />);
+ const heading = () => screen.findByRole('heading', { name: 'Thông tin cơ bản' });
+ await heading(); await user.click(documentTab()); await user.click(formTab()); await heading();
+ await user.click(documentTab());
+ const extension = screen.getByRole('textbox', { name: 'Nội dung extension (tùy chọn)' });
+ await user.type(extension, 'profile: backend'); await user.click(formTab());
+ expect(await screen.findByRole('alert')).toHaveTextContent('extension');
+ expect(extension).toHaveValue('profile: backend');
+ await user.clear(extension); await user.click(formTab()); await heading();
+ expect(calls).toHaveLength(0);
+});
 it('imports Score and its extension together and blocks stale content after an invalid replacement', async () => {
  const calls = fixture(async body => body.content === 'invalid' ? Response.json({ code: 'INVALID_WORKLOAD' }, { status: 400 }) : Response.json({ workload: native }));
  const user = userEvent.setup(); render(<WorkloadEditorPage application={application} environment="staging" />);

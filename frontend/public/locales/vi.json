@@ -4336,6 +4336,7 @@
   "workloads.score.viewDocument": "Xem cấu hình đã phân tích",
   "workloads.score.content": "Nội dung Score (YAML/JSON)",
   "workloads.score.extensionContent": "Nội dung extension (tùy chọn)",
+  "workloads.score.missingDocument": "Nhập nội dung Workload để dùng extension, hoặc xóa extension để quay về form.",
   "workloads.score.check": "Kiểm tra",
   "gatewayDriver.title": "Gateway có sẵn",
   "gatewayDriver.cluster": "Tham chiếu cluster",

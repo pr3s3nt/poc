@@ -4336,6 +4336,7 @@
   "workloads.score.viewDocument": "View parsed configuration",
   "workloads.score.content": "Score content (YAML/JSON)",
   "workloads.score.extensionContent": "Extension content (optional)",
+  "workloads.score.missingDocument": "Enter the workload document to use this extension, or clear the extension to return to the form.",
   "workloads.score.check": "Check",
   "gatewayDriver.title": "Existing Gateway",
   "gatewayDriver.cluster": "Cluster reference",
