@@ -180,3 +180,13 @@ production. Khi thiếu dữ liệu đáng tin cậy chỉ hiện tên. Nếu l�
 bại và có quan sát xác nhận bản trước vẫn phục vụ, thể hiện cả hai. Chỉ hiện
 Đang chạy khi có dữ liệu sức khỏe workload. Application ẩn lối tắt Xem trước
 Workload cạnh Thêm Workload, đồng thời giữ Xem trước thay đổi cho bản nháp đã lưu.
+
+## Environment-specific Fleet targets (issue #112)
+
+A Platform Engineer can register a CD configuration with distinct verified Fleet
+targets for Staging and Production in the same workspace. New services inherit
+the selected default version. A binding with a single target retains its existing
+behavior. Promotion uses the tested release and the Production target. Preview
+identifies the target and blocks a conflict with the workload placement before
+confirmation. Existing services keep their immutable configuration. Moving live
+data and traffic between physical clusters is outside the promotion flow.

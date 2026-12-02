@@ -104,3 +104,14 @@ adapter tests must cover two Environments, multiple workloads, exact-tree checks
 foreign ownership, lost acknowledgements, sibling-preserving removal and last-unit
 cleanup. Live Fleet verification requires an explicitly authorized environment;
 local/fake controller checks do not prove installed Fleet behavior.
+
+## Environment-specific targets (issue #112)
+
+A binding version may explicitly pin a second verified registration for
+Production in the same workspace. Both environments retain one application Git
+repository, branch, writer and publication lease. For this layout each
+environment has its own Fleet GitRepo, restricted to its own admitted paths and
+physical target. All submission, observation, recovery and withdrawal operations
+derive the same environment-scoped controller identity from the immutable
+binding and application. Single-target versions retain the shared controller
+identity and existing receipts. The CD selection never redirects Terraform.
