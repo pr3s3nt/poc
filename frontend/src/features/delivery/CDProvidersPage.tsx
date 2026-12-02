@@ -10,8 +10,14 @@ import { createBinding, createGitConnection, getConnections, inspectProvider, ty
 type Form = { usePlatformGit?: boolean; name: string; provider: string; account: string; config: Record<string, string>; username: string; password: string; retainCredential: boolean; previous?: BindingDetails };
 const empty: Form = { name: '', provider: '', account: '', config: {}, username: '', password: '', retainCredential: false };
 const key = (b: BindingSummary) => `${b.id}:${b.version}`;
-const defaults = (p?: Provider) => Object.fromEntries((p?.fields ?? []).map(f => [f.key, f.default ?? '']));
+const defaults = (p?: Provider) => Object.fromEntries((p?.fields ?? []).filter(f => f.key !== 'productionTarget').map(f => [f.key, f.default ?? '']));
 const statusText = (status: string) => t(`cd.status.${['READY', 'UNVERIFIED', 'REJECTED', 'DISABLED'].includes(status) ? status : 'UNKNOWN'}`);
+
+const productionTargetFields = ['targetCluster', 'targetClusterUID', 'targetAccountKey', 'targetKubeSystemUID', 'agentNamespace', 'agentName', 'agentKind', 'releaseNamespace', 'serviceAccount', 'serviceAccountMode'];
+
+function withoutProductionTarget(config: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(config).filter(([key]) => !key.startsWith('production.')));
+}
 
 export function CDProvidersPage() {
   const [platformGit, setPlatformGit] = useState<{ tokenConfigured: boolean; url: string; username: string; repositoryOwner?: string }>();
@@ -169,6 +175,18 @@ export function CDProvidersPage() {
         </div> : null}
       </div>;
     }
+    if (f.key === 'productionTarget') {
+      const options = (discovery?.options.targetCluster ?? []).filter(o => o.values.workspace === form.config.workspace);
+      return <div key={f.key} className="editor-grid"><label htmlFor="cd-productionTarget">{t(f.labelKey)}</label>
+        <select id="cd-productionTarget" value={form.config['production.targetCluster'] ?? ''} disabled={locked || !discovery} onChange={event => {
+          const config = withoutProductionTarget(form.config);
+          const selected = options.find(option => option.value === event.target.value && !option.disabled);
+          if (selected) {
+            for (const key of productionTargetFields) config['production.' + key] = selected.values[key] ?? '';
+          }
+          edit({ ...form, config });
+        }}><option value="">{t('cd.sameTarget')}</option>{options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.name}</option>)}</select></div>;
+    }
     if (f.key === 'targetClusterUID') return null;
     if (f.key === 'workspace' || f.key === 'targetCluster') {
       const options = (discovery?.options[f.key] ?? []).filter(o => f.key !== 'targetCluster' || !o.values.workspace || o.values.workspace === form.config.workspace);
@@ -176,6 +194,7 @@ export function CDProvidersPage() {
         const option = options.find(o => o.value === e.target.value);
         const config = { ...form.config, ...option?.values, [f.key]: e.target.value };
         if (f.key === 'workspace') {
+          Object.keys(config).filter(key => key.startsWith('production.')).forEach(key => delete config[key]);
           config.targetCluster = ''; config.targetClusterUID = '';
           const targets = (discovery?.options.targetCluster ?? []).filter(o => !o.disabled && o.values.workspace === e.target.value);
           if (targets.length === 1) Object.assign(config, targets[0]?.values, { targetCluster: targets[0]?.value });
@@ -200,7 +219,7 @@ export function CDProvidersPage() {
     {form ? <form className="content-panel create-form secret-store-form" onSubmit={event => void save(event)}><h2>{form.previous ? t('cd.newVersion') : t('cd.add')}</h2>
       <label>{t('cd.name')}<input value={form.name} required maxLength={120} disabled={locked} onChange={e => edit({ ...form, name: e.target.value })} /></label>
       {providers.length > 1 ? <><label htmlFor="cd-provider-kind">{t('cd.provider')}</label><select id="cd-provider-kind" required value={form.provider} disabled={locked || Boolean(form.previous)} onChange={e => { const p = providers.find(item => item.kind === e.target.value); edit({ ...form, provider: e.target.value, config: defaults(p) }); }}><option value="">{t('cd.chooseProvider')}</option>{providers.map(p => <option key={p.kind} value={p.kind}>{p.kind}</option>)}</select></> : null}
-      <label htmlFor="cd-management-account">{t('cd.managementAccount')}</label><select id="cd-management-account" required value={form.account} disabled={locked} onChange={e => { setDiscovery(undefined); setInspectError(''); const next = { ...form, account: e.target.value, config: { ...form.config, targetAccountKey: e.target.value, targetClusterUID: '' } }; edit(next); void inspect(next, eligibleAccounts.find(a => a.key === e.target.value)); }}><option value="">{t('cd.chooseAccount')}</option>{eligibleAccounts.map(a => <option key={a.key} value={a.key}>{a.name}</option>)}</select>
+      <label htmlFor="cd-management-account">{t('cd.managementAccount')}</label><select id="cd-management-account" required value={form.account} disabled={locked} onChange={e => { setDiscovery(undefined); setInspectError(''); const next = { ...form, account: e.target.value, config: { ...withoutProductionTarget(form.config), targetAccountKey: e.target.value, targetClusterUID: '' } }; edit(next); void inspect(next, eligibleAccounts.find(a => a.key === e.target.value)); }}><option value="">{t('cd.chooseAccount')}</option>{eligibleAccounts.map(a => <option key={a.key} value={a.key}>{a.name}</option>)}</select>
       <Button type="button" disabled={locked} onClick={() => setAddingKubernetes(true)}>{t('cd.addKubernetesConnection')}</Button>
       {eligibleAccounts.length === 0 ? <p className="form-info">{t('cd.noAccount')}</p> : null}
       <Button type="button" disabled={locked || !account} onClick={() => void inspect()}>{t(inspecting ? 'cd.inspecting' : 'cd.inspect')}</Button>
@@ -215,7 +234,7 @@ export function CDProvidersPage() {
     </form> : null}
     {addingKubernetes ? <CDKubernetesConnectionDialog onClose={() => setAddingKubernetes(false)} onUncertain={() => setUnknown(true)} onCreated={created => {
       setAccounts(old => [...old, created]); setAddingKubernetes(false); setDiscovery(undefined);
-      if (form) { const next = { ...form, account: created.key, config: { ...form.config, targetAccountKey: created.key, targetClusterUID: '' } }; edit(next); void inspect(next, created); }
+      if (form) { const next = { ...form, account: created.key, config: { ...withoutProductionTarget(form.config), targetAccountKey: created.key, targetClusterUID: '' } }; edit(next); void inspect(next, created); }
     }} /> : null}
     {details && !form ? <section className="content-panel"><h2>{details.binding.name} · {t('cd.version')} {details.binding.version}</h2><dl>{Object.entries(details.config).filter(([k]) => k !== 'caBundle' && k !== 'readSecretMode').map(([k, v]) => <div key={k}><dt>{t(`cd.fields.${k}`)}</dt><dd>{v || '—'}</dd></div>)}</dl><h3>{t('cd.usage')}</h3>{details.usage.length ? <ul>{details.usage.map(u => <li key={`${u.applicationKey}:${u.environmentKey}`}><Button onClick={() => navigate({ name: 'settings', applicationId: u.applicationKey, environment: u.environmentKey === 'production' ? 'production' : 'staging' })}>{u.applicationKey} / {u.environmentKey}</Button> {u.applied ? t('cd.applied') : t('cd.desired')}</li>)}</ul> : <p>{t('cd.unused')}</p>}</section> : null}
   </section>;

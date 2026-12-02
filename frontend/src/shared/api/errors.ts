@@ -30,6 +30,7 @@ const messageTable = {
   NOT_FOUND: t('shared.errors.thisItemWasNotFound'),
   REQUEST_TOO_LARGE: t('shared.errors.theSubmittedContentIsToo'),
   STALE_VERSION: t('shared.errors.theDataChangedSinceIt'),
+  FLEET_TARGET_MISMATCH: t('promotion.reason.FLEET_TARGET_MISMATCH'),
   PROMOTION_BLOCKED: t('promotion.blocked'),
   STALE_PREVIEW: t('shared.errors.thePreviewIsStalePreview'),
   ENVIRONMENT_BUSY: t('shared.errors.theEnvironmentIsBusyWith'),
@@ -119,7 +120,7 @@ const promotionReasons = ['INVALID_SOURCE', 'NO_CURRENT_RELEASE', 'IMAGE_DIGEST_
 
 const workloadDetails = ['CLASS', 'RESOURCE_PARAMS', 'INPUTS', 'SERVICE_ACCOUNT', 'VOLUMES', 'CLAIMS', 'VARIABLE', 'REFERENCES', 'DEFAULTS'] as const;
 
-export interface ErrorParams { workload?: string; detail?: typeof workloadDetails[number]; promotionReason?: typeof promotionReasons[number]; configKey?: string; stage?: PlannerStage; reason?: PlannerReason; cleanupReason?: CleanupReason; resourceType?: string; file?: string }
+export interface ErrorParams { plannerAccount?: string; fleetCluster?: string; workload?: string; detail?: typeof workloadDetails[number]; promotionReason?: typeof promotionReasons[number]; configKey?: string; stage?: PlannerStage; reason?: PlannerReason; cleanupReason?: CleanupReason; resourceType?: string; file?: string }
 
 // A bundle-relative file name of a TEMPLATE_SOURCE_INVALID error.
 const bundleFile = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+){0,7}$/;
@@ -181,17 +182,24 @@ export function safeParams(params: unknown): ErrorParams | undefined {
   if (typeof source.resourceType === 'string' && technicalID.test(source.resourceType)) out.resourceType = source.resourceType;
   if (typeof source.file === 'string' && source.file.length <= 256 && bundleFile.test(source.file)) out.file = source.file;
   out.promotionReason = promotionReasons.find((reason) => reason === source.reason);
+  if (source.reason === 'FLEET_TARGET_MISMATCH' && typeof source.plannerAccount === 'string' && technicalID.test(source.plannerAccount) && typeof source.fleetCluster === 'string' && technicalID.test(source.fleetCluster)) {
+    out.plannerAccount = source.plannerAccount;
+    out.fleetCluster = source.fleetCluster;
+  }
   if (out.promotionReason === 'WORKLOAD_CONFIGURATION' && typeof source.workload === 'string' && technicalID.test(source.workload)) {
     out.detail = workloadDetails.find(detail => detail === source.detail);
     if (out.detail) out.workload = source.workload;
   }
   if (typeof source.configKey === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(source.configKey)) out.configKey = source.configKey;
-  return out.promotionReason || out.configKey || out.stage || out.reason || out.cleanupReason || out.resourceType || out.file ? out : undefined;
+  return out.plannerAccount || out.promotionReason || out.configKey || out.stage || out.reason || out.cleanupReason || out.resourceType || out.file ? out : undefined;
 }
 
 /** Vietnamese text for a code/status; never uses backend sentences. */
 export function messageFor(status: number, code?: string, params?: ErrorParams, field?: string): string {
   const base = (knownCode(code) ? errorMessages[code] : undefined) ?? fallbackByStatus(status);
+  if (code === 'FLEET_TARGET_MISMATCH' && params?.plannerAccount && params.fleetCluster) {
+    return t('promotion.fleetMismatch', { account: params.plannerAccount, cluster: params.fleetCluster });
+  }
   if (code === 'PROMOTION_BLOCKED' && params?.promotionReason) {
     if (params.promotionReason === 'WORKLOAD_CONFIGURATION' && params.detail && params.workload) {
       return t(`promotion.workload.${params.detail}`, { workload: params.workload });

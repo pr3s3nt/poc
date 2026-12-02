@@ -41,6 +41,15 @@ type PromotionImage struct {
 	After     string `json:"after,omitempty"`
 }
 
+type FleetTargetMismatch struct {
+	PlannerAccount string
+	FleetCluster   string
+}
+
+func (e *FleetTargetMismatch) Error() string {
+	return "workload placement does not match the Fleet target"
+}
+
 type Change struct {
 	PromotionImages []PromotionImage            `json:"promotionImages,omitempty"`
 	Rendering       resource.RenderingSelection `json:"rendering"`
@@ -514,6 +523,11 @@ func (s *Service) previewInWithSource(ctx context.Context, st persistence.Store,
 			}
 		}
 		change := Change{Rendering: plan.Rendering[id], WorkloadID: id, Action: action, Delta: plan.Delta, Resources: plan.Classification, ResourceIntents: plan.ResourceIntents(baselines.Reader()), Placements: plan.PlacementList(), PlanHash: plan.PlanHash}
+		for _, placement := range change.Placements {
+			if deliveryPin.FleetCluster != "" && placement.Source == planning.PlacementWorkloadReference && placement.Provider == planning.ClusterExisting && placement.Account != deliveryPin.FleetAccount {
+				return Preview{}, &FleetTargetMismatch{PlannerAccount: placement.Account, FleetCluster: deliveryPin.FleetCluster}
+			}
+		}
 		if source != "" {
 			change.PromotionImages = promotionImages(before, after)
 			change.Delta = domain.DeltaDocument{} // promotion projects actions, pins and images only

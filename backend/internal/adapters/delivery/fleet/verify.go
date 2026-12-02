@@ -37,6 +37,11 @@ func (v *Verifier) Verify(ctx context.Context, b port.BindingVersion) (port.Veri
 	if err != nil {
 		return fail, err
 	}
+	return v.verifyTarget(ctx, b, cfg)
+}
+
+func (v *Verifier) verifyTarget(ctx context.Context, b port.BindingVersion, cfg Config) (port.Verification, error) {
+	fail := port.Verification{ReasonCode: "VERIFICATION_FAILED"}
 	target, err := v.Targets.ResolveManagementTarget(ctx, b)
 	if err != nil || !target.CredentialBacked() {
 		return fail, ErrVerification

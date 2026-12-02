@@ -38,6 +38,10 @@ func unitReleaseName(scope domain.Scope) string {
 }
 
 func applicationRepoName(i port.Intent, cfg Config) string {
+	if cfg.SeparateTargets {
+		sum := sha256.Sum256([]byte(i.Binding.OrganizationID + "\x00" + cfg.ApplicationID + "\x00" + cfg.EnvironmentKey))
+		return "orch-env-" + hex.EncodeToString(sum[:12])
+	}
 	if cfg.ApplicationRepoName != "" {
 		return cfg.ApplicationRepoName
 	}
@@ -64,7 +68,11 @@ func sharedUnitPath(i port.Intent) (string, error) {
 	return path.Join(parts[0], strings.ToLower(string(i.Revision.Phase))), nil
 }
 func applicationLabels(i port.Intent, cfg Config) map[string]any {
-	return map[string]any{"orchestrator.io/organization-id": i.Binding.OrganizationID, "orchestrator.io/application-id": cfg.ApplicationID}
+	labels := map[string]any{"orchestrator.io/organization-id": i.Binding.OrganizationID, "orchestrator.io/application-id": cfg.ApplicationID}
+	if cfg.SeparateTargets {
+		labels["orchestrator.io/environment-id"] = i.Revision.Scope.EnvironmentID
+	}
+	return labels
 }
 func applicationOwns(repo map[string]any, i port.Intent, cfg Config) bool {
 	md, _ := repo["metadata"].(map[string]any)
@@ -84,6 +92,13 @@ func applicationOwns(repo map[string]any, i port.Intent, cfg Config) bool {
 	pins, err := readUnitPins(repo)
 	if err != nil {
 		return false
+	}
+	if cfg.SeparateTargets {
+		for _, pin := range pins {
+			if pin.EnvironmentID != i.Revision.Scope.EnvironmentID || !strings.HasPrefix(pin.Path, cfg.Root+"/") || path.Clean(pin.Path) != pin.Path {
+				return false
+			}
+		}
 	}
 	paths, _ := spec["paths"].([]any)
 	if len(paths) == 0 || len(paths) != len(sharedPaths(pins)) {

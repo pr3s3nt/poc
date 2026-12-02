@@ -89,6 +89,11 @@ func (s *Server) handleDeployPending(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) writePendingError(w http.ResponseWriter, err error) {
+	var mismatch *pending.FleetTargetMismatch
+	if errors.As(err, &mismatch) {
+		writeFailure(w, failure{code: codeFleetTargetMismatch, params: map[string]string{"reason": codeFleetTargetMismatch, "plannerAccount": mismatch.PlannerAccount, "fleetCluster": mismatch.FleetCluster}})
+		return
+	}
 	var promotion *pending.PromotionError
 	if errors.As(err, &promotion) {
 		writeFailure(w, failure{code: codePromotionBlocked, params: map[string]string{"reason": promotion.Reason, "configKey": promotion.Key, "workload": promotion.Workload, "detail": promotion.Detail}})

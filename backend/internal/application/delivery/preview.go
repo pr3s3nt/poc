@@ -13,6 +13,8 @@ import (
 // configuration stays private; immutable binding version/config is referenced by
 // the selection. Read through the caller's snapshot, never an outer store.
 type PreviewPin struct {
+	FleetCluster       string `json:"fleetCluster,omitempty"`
+	FleetAccount       string `json:"fleetAccount,omitempty"`
 	Revision           int64  `json:"revision"`
 	CapabilitiesDigest string `json:"capabilitiesDigest"`
 	BaselineDigest     string `json:"baselineDigest,omitempty"`
@@ -66,6 +68,16 @@ func PinForPreview(ctx context.Context, st persistence.Store, orgKey string, env
 	}
 	if err := b.Capabilities.ValidateSelection(selection); err != nil {
 		return PreviewPin{}, err
+	}
+	// Only the opt-in layout adds preview pins; historical release snapshots
+	// remain comparable when a single-target environment rolls back.
+	if b.ProviderKind == "fleet" && b.Config["production.targetCluster"] != "" {
+		prefix := ""
+		if env.Key == "production" {
+			prefix = "production."
+		}
+		pin.FleetCluster = b.Config[prefix+"targetCluster"]
+		pin.FleetAccount = b.Config[prefix+"targetAccountKey"]
 	}
 	digest, err := canon.Hash(b.Capabilities)
 	pin.Revision, pin.CapabilitiesDigest = b.Revision, digest

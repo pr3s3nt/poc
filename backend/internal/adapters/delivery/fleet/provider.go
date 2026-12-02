@@ -43,7 +43,10 @@ func (p *Provider) ValidateConfiguration(b port.BindingVersion) error {
 	if b.Config["applicationID"] != "" || b.Config["environmentKey"] != "" || b.Config["repositoryURL"] != "" || b.Config["branch"] != "" || b.Config["existingGitRepo"] != "" || b.Config["existingGitRepoUID"] != "" || b.Config["gitRepoMode"] == "EXISTING" {
 		return ErrConfig
 	}
-	_, err := ParseConfig(b.Config)
+	if _, err := ParseConfig(b.Config); err != nil {
+		return err
+	}
+	_, err := environmentConfig(b.Config, "production")
 	return err
 }
 func (p *Provider) Describe(context.Context, port.BindingVersion) (domain.Capabilities, error) {
@@ -56,6 +59,16 @@ func (p *Provider) Verify(ctx context.Context, b port.BindingVersion) (port.Veri
 	result, err := p.Manager.Verifier.Verify(ctx, b)
 	if err != nil {
 		return result, err
+	}
+	if result.Ready && b.Config["production.targetCluster"] != "" {
+		production, err := environmentConfig(b.Config, "production")
+		if err != nil {
+			return port.Verification{}, err
+		}
+		result, err = p.Manager.Verifier.verifyTarget(ctx, b, production)
+		if err != nil || !result.Ready {
+			return result, err
+		}
 	}
 	policy, policyErr := p.RepositoryPolicy(b)
 	if policyErr != nil {

@@ -9,6 +9,7 @@ const fields = [
   { key: 'gitConnectionKey', kind: 'gitConnection', labelKey: 'cd.fields.gitConnectionKey', required: false },
   { key: 'workspace', kind: 'text', labelKey: 'cd.fields.workspace', default: 'fleet-local', required: true },
   { key: 'targetCluster', kind: 'text', labelKey: 'cd.fields.targetCluster', default: 'local', required: true },
+  { key: 'productionTarget', kind: 'text', labelKey: 'cd.fields.productionTarget' },
   { key: 'targetClusterUID', kind: 'text', labelKey: 'cd.fields.targetClusterUID', readOnly: true, advanced: true, required: true },
 ];
 const noGitConnections = { connections: [] };
@@ -35,12 +36,15 @@ it('scopes same-named targets by workspace and replaces the pinned target identi
   await waitFor(() => expect(screen.getByLabelText('Workspace Fleet')).toBeEnabled());
   await user.selectOptions(screen.getByLabelText('Workspace Fleet'), 'team-a');
   expect(screen.getByLabelText('Cluster đã đăng ký')).toHaveValue('local');
+  await user.selectOptions(screen.getByLabelText('Cụm Production'), 'local');
   await user.selectOptions(screen.getByLabelText('Workspace Fleet'), 'team-b');
+  expect(screen.getByLabelText('Cụm Production')).toHaveValue('');
+  await user.selectOptions(screen.getByLabelText('Cụm Production'), 'local');
   expect(within(screen.getByLabelText('Cluster đã đăng ký')).queryByRole('option', { name: 'team-a/local' })).not.toBeInTheDocument();
   await user.selectOptions(screen.getByLabelText('Kết nối Git'), 'team-git');
   await user.type(screen.getByLabelText('Tên cấu hình'), 'Team B');
   await user.click(screen.getByRole('button', { name: 'Lưu cấu hình' }));
-  await waitFor(() => expect(saved?.config).toMatchObject({ workspace: 'team-b', targetCluster: 'local', targetClusterUID: 'team-b-uid' }));
+  await waitFor(() => expect(saved?.config).toMatchObject({ workspace: 'team-b', targetCluster: 'local', targetClusterUID: 'team-b-uid', 'production.targetClusterUID': 'team-b-uid' }));
 });
 
 it('creates and verifies CD using typed form fields, discovery and write-only credentials', async () => {

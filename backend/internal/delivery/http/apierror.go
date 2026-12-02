@@ -69,6 +69,7 @@ const (
 	codeNotFound                  = "NOT_FOUND"
 	codeRequestTooLarge           = "REQUEST_TOO_LARGE"
 	codeStaleVersion              = "STALE_VERSION"
+	codeFleetTargetMismatch       = "FLEET_TARGET_MISMATCH"
 	codePromotionBlocked          = "PROMOTION_BLOCKED"
 	codeStalePreview              = "STALE_PREVIEW"
 	codeEnvironmentBusy           = "ENVIRONMENT_BUSY"
@@ -156,6 +157,7 @@ var publicErrors = map[string]publicError{
 	codeNotFound:                        {http.StatusNotFound, "not found"},
 	codeRequestTooLarge:                 {http.StatusRequestEntityTooLarge, "the request is too large"},
 	codeStaleVersion:                    {http.StatusConflict, "the data changed since it was loaded"},
+	codeFleetTargetMismatch:             {http.StatusUnprocessableEntity, "workload placement does not match the Fleet target"},
 	codePromotionBlocked:                {http.StatusUnprocessableEntity, "the release cannot be promoted"},
 	codeStalePreview:                    {http.StatusConflict, "the preview is stale"},
 	codeEnvironmentBusy:                 {http.StatusConflict, "the environment is busy with another operation"},
@@ -248,7 +250,7 @@ var (
 		string(planning.StageSchedule): true,
 	}
 	trustedReasons = map[string]bool{
-		"INVALID_SOURCE": true, "NO_CURRENT_RELEASE": true, "IMAGE_DIGEST_REQUIRED": true,
+		"FLEET_TARGET_MISMATCH": true, "INVALID_SOURCE": true, "NO_CURRENT_RELEASE": true, "IMAGE_DIGEST_REQUIRED": true,
 		"WORKLOAD_CONFIGURATION": true, "PRODUCTION_CONFIGURATION": true, "PRODUCTION_PENDING_CHANGES": true, "PRODUCTION_TARGET_REQUIRED": true,
 		planning.ReasonWorkloadExists: true, planning.ReasonWorkloadNotCurrent: true, planning.ReasonBeforeMismatch: true,
 		planning.ReasonUnconfigured:     true,
@@ -284,6 +286,9 @@ func safeParams(in map[string]string) map[string]string {
 	}
 	if v, ok := in["reason"]; ok && trustedReasons[v] {
 		out["reason"] = v
+	}
+	if in["reason"] == "FLEET_TARGET_MISMATCH" && technicalID.MatchString(in["plannerAccount"]) && technicalID.MatchString(in["fleetCluster"]) {
+		out["plannerAccount"], out["fleetCluster"] = in["plannerAccount"], in["fleetCluster"]
 	}
 	if in["reason"] == "WORKLOAD_CONFIGURATION" && technicalID.MatchString(in["workload"]) {
 		switch in["detail"] {

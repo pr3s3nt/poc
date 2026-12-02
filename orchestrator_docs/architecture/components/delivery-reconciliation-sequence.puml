@@ -41,7 +41,7 @@ else ordinary delivery
       Provider -> Cluster: GET exact binding-version Secret; verify ownership
       Provider -> Cluster: Create/refresh private credentials under admission fence
     end
-    Provider -> Cluster: CAS shared Application GitRepo SHA + unit tree pin\nVerify every retained unit; never force-sync shared Jobs
+    Provider -> Cluster: CAS admitted GitRepo SHA + unit tree pin\nSeparate targets use the Environment controller; legacy pins use the shared controller
     Provider --> Deploy: Receipt
     Deploy -> DB: Persist receipt / union inventory
     Deploy -> Provider: Observe exact revision and readiness

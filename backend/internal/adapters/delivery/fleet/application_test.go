@@ -863,3 +863,39 @@ func TestFirstRolloutAbsenceRejectsEveryRemainingTrace(t *testing.T) {
 		}
 	})
 }
+
+func TestEnvironmentControllersShareRepositoryAndIsolateTargets(t *testing.T) {
+	intent := packageIntent()
+	raw := intent.Binding.Config
+	raw["applicationID"], raw["environmentKey"], raw["gitRepoMode"] = "app-id", "staging", "MANAGED"
+	raw["targetKubeSystemUID"] = "stg-physical-uid"
+	for field := range downstreamFields {
+		raw["production."+field] = raw[field]
+	}
+	raw["production.targetCluster"], raw["production.targetClusterUID"] = "prd", "prd-registration"
+	raw["production.targetKubeSystemUID"], raw["production.targetAccountKey"] = "prd-uid", "prd-account"
+	staging, err := ParseConfig(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw["environmentKey"] = "production"
+	production, err := ParseConfig(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if staging.TargetCluster == production.TargetCluster || production.TargetCluster != "prd" || production.TargetAccountKey != "prd-account" || production.TargetKubeSystemUID != "prd-uid" || staging.Branch != production.Branch || staging.RepositoryURL != production.RepositoryURL {
+		t.Fatal("incorrect environment routing")
+	}
+	if applicationRepoName(intent, staging) == applicationRepoName(intent, production) {
+		t.Fatal("shared controller would target both environment trees")
+	}
+	raw["production.repositoryURL"] = "https://example.com/foreign.git"
+	if _, err := ParseConfig(raw); err == nil {
+		t.Fatal("environment may not override repository ownership")
+	}
+	delete(raw, "production.repositoryURL")
+	delete(raw, "production.targetAccountKey")
+	if _, err := ParseConfig(raw); err == nil {
+		t.Fatal("partial identity fell back to staging")
+	}
+}

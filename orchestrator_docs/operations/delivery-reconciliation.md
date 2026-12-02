@@ -84,6 +84,11 @@ This user-selected acceptance scope does not claim a live Rancher installation.
    management cluster account, click **Tìm cấu hình trên cluster**, and enter
    GitHub owner, Git username and token. Advanced fields retain platform
    topology/defaults and support a different setup. Save, then verify to READY.
+   To use distinct clusters in one workspace, select the Staging registration
+   under **Cluster đã đăng ký** and the second registration under **Cụm Production**.
+   Choose **Dùng chung cụm** to use the first cluster for both environments.
+   Register a scoped Kubernetes Connection for each physical target before
+   discovery. Verification checks both targets before the binding becomes READY.
 2. Click **Dùng cho ứng dụng mới** on the verified configuration. This selects
    an organization default with a revision guard; it affects new Applications
    only. Editing creates an immutable version and does not move existing apps.
