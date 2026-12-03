@@ -232,3 +232,10 @@ Pending/Progressing observation. `fleet/pending_convergence.go` reuses exact sco
 Git-render guards; it is never called by read-only observation workers. See the
 contract and `TestActiveReceiptConvergenceKeepsExactChainAndBumpsOnlyOnce`, including
 lost patch acknowledgement, and `TestSharedAdmissionPreservesAnExistingRenderCounter`.
+
+In Definition mode, binding registration captures Fleet workspace discovery in
+the immutable version. See `application/delivery/bindings.go` and
+`domain/delivery/fleet_targets.go`. Pending Preview compares the winning
+cluster Definition against that directory. The first claimed Deploy pins the
+entry in the Environment's delivery selections. Coordinator and recovery use
+the same entry when binding the application's Git repository.

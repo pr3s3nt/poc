@@ -62,7 +62,7 @@ export function CDProvidersPage() {
       if (generation.current !== current) return;
       setDetails(d);
       if (editing) setDiscovery({ options: { workspace: [{ name: d.config.workspace ?? '', value: d.config.workspace ?? '', values: { workspace: d.config.workspace ?? '' } }], targetCluster: [{ name: d.config.targetCluster ?? '', value: d.config.targetCluster ?? '', values: { ...d.config } }] } });
-      if (editing) setForm({ usePlatformGit: d.usePlatformGit, name: d.binding.name, provider: d.binding.provider, account: d.managementAccountKey, config: { ...defaults(providers.find(p => p.kind === d.binding.provider)), ...d.config }, username: '', password: '', retainCredential: d.credentialConfigured && !d.usePlatformGit && !d.config.gitConnectionKey, previous: d });
+      if (editing) setForm({ usePlatformGit: d.usePlatformGit, name: d.binding.name, provider: d.binding.provider, account: d.managementAccountKey, config: { ...defaults(providers.find(p => p.kind === d.binding.provider)), ...d.config, targetMode: d.config.targetMode ?? '' }, username: '', password: '', retainCredential: d.credentialConfigured && !d.usePlatformGit && !d.config.gitConnectionKey, previous: d });
       else setForm(undefined);
     } catch (err) { if (generation.current === current) setError(describeError(err, t('cd.loadFailed'))); }
     finally { if (generation.current === current) setBusy(false); }
@@ -175,6 +175,13 @@ export function CDProvidersPage() {
         </div> : null}
       </div>;
     }
+    if (f.key === 'targetMode') {
+      return <div key={f.key} className="editor-grid"><label htmlFor="cd-target-mode">{t(f.labelKey)}</label>
+        <select id="cd-target-mode" disabled={locked} value={form.config.targetMode ?? ''} onChange={event => edit({ ...form, config: { ...withoutProductionTarget(form.config), targetMode: event.target.value } })}>
+          <option value="DEFINITION">{t('cd.targetByDefinition')}</option><option value="">{t('cd.targetFixed')}</option>
+        </select></div>;
+    }
+    if (form.config.targetMode === 'DEFINITION' && (f.key === 'targetCluster' || f.key === 'productionTarget')) return null;
     if (f.key === 'productionTarget') {
       const options = (discovery?.options.targetCluster ?? []).filter(o => o.values.workspace === form.config.workspace);
       return <div key={f.key} className="editor-grid"><label htmlFor="cd-productionTarget">{t(f.labelKey)}</label>

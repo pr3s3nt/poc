@@ -222,3 +222,23 @@ func (s *Store) ActivateDelivery(ctx context.Context, cmd persistence.DeliveryAc
 	}
 	return s.Transact(ctx, activate)
 }
+
+func (s *Store) AdmitFleetTarget(ctx context.Context, expected environment.Environment, target string) error {
+	return s.Transact(ctx, func(ctx context.Context) error {
+		key := envKey(expected.ApplicationKey, expected.Key)
+		env := s.state.Environments[key]
+		if _, ok := persistence.OwnerFrom(ctx); !ok {
+			return persistence.ErrOperationLost
+		}
+		if err := s.ownerCheck(ctx, env); err != nil {
+			return err
+		}
+		if target == "" || env.DesiredDelivery.FleetTarget != "" || env.AppliedDelivery != env.DesiredDelivery || env.DesiredDelivery != expected.DesiredDelivery || env.DeliveryConfigRevision != expected.DeliveryConfigRevision || env.Version != expected.Version {
+			return persistence.ErrVersionConflict
+		}
+		env.DesiredDelivery.FleetTarget = target
+		env.AppliedDelivery = env.DesiredDelivery
+		s.state.Environments[key] = env
+		return nil
+	})
+}

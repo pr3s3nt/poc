@@ -115,3 +115,11 @@ physical target. All submission, observation, recovery and withdrawal operations
 derive the same environment-scoped controller identity from the immutable
 binding and application. Single-target versions retain the shared controller
 identity and existing receipts. The CD selection never redirects Terraform.
+
+## Definition-selected targets (issue #114)
+
+The verified workspace directory belongs to the immutable binding version.
+Cluster selection belongs to the matched existing-cluster Definition. The
+Environment's delivery selection records the admitted entry for subsequent
+delivery and recovery. Both Environments reuse the application's allocation,
+writer and publication lease, with separate Fleet controllers and path scopes.

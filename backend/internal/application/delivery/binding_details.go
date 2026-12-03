@@ -28,6 +28,8 @@ func (s *Bindings) Details(ctx context.Context, orgKey, id string, version int64
 	if err != nil {
 		return BindingDetails{}, err
 	}
+	b = b.Clone()
+	delete(b.Config, "fleetTargets") // Internal discovery pins are rebuilt on registration.
 	out := BindingDetails{Binding: b, CredentialConfigured: b.WriterCredentialRef != "", Usage: []Usage{}}
 	accounts, err := s.store.ListConnections(ctx, orgKey)
 	if err != nil {

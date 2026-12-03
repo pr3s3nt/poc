@@ -89,6 +89,10 @@ func (s *Server) handleDeployPending(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) writePendingError(w http.ResponseWriter, err error) {
+	if errors.Is(err, pending.ErrFleetDefinitionTarget) {
+		writeCode(w, codeFleetDefinitionTarget, "")
+		return
+	}
 	var mismatch *pending.FleetTargetMismatch
 	if errors.As(err, &mismatch) {
 		writeFailure(w, failure{code: codeFleetTargetMismatch, params: map[string]string{"reason": codeFleetTargetMismatch, "plannerAccount": mismatch.PlannerAccount, "fleetCluster": mismatch.FleetCluster}})

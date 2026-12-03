@@ -289,3 +289,9 @@ Preview đọc Deployment Set từ operation Staging được chọn và lập b
 trên cùng snapshot đọc với Production. Bộ thay đổi tồn tại trong Preview,
 không ghi bản nháp. Deploy lập lại bộ thay đổi và so token trước khi lấy
 claim Production. Operation ghi ID nguồn để truy vết.
+
+For a Definition-selected Fleet workspace, Preview resolves the cluster
+Definition from the workload placement, checks the registration and account
+against the binding version and includes them in the preview hash. Admission
+pins the target under the Environment operation fence. The delivery coordinator
+and receipt-based recovery use the admitted registration in the original binding.

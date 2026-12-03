@@ -61,6 +61,9 @@ var downstreamFields = map[string]bool{
 }
 
 func environmentConfig(raw map[string]string, env string) (Config, error) {
+	if mode := raw["targetMode"]; mode != "" && mode != "DEFINITION" {
+		return Config{}, ErrConfig
+	}
 	fields := maps.Clone(raw)
 	separate := false
 	for key, value := range raw {
@@ -88,14 +91,14 @@ func environmentConfig(raw map[string]string, env string) (Config, error) {
 		}
 	}
 	cfg, err := parseTarget(fields)
-	cfg.SeparateTargets = separate
+	cfg.SeparateTargets = separate || raw["targetMode"] == "DEFINITION"
 	return cfg, err
 }
 
 func parseTarget(raw map[string]string) (Config, error) {
 	keys := map[string]bool{"applicationID": true, "environmentKey": true, "controllerKind": true, "controllerVersion": true, "agentKind": true, "agentName": true, "targetKubeSystemUID": true, "serviceAccountMode": true, "gitRepoMode": true, "existingGitRepo": true, "existingGitRepoUID": true, "agentNamespace": true, "workspace": true, "controllerNamespace": true, "controllerName": true, "targetCluster": true, "targetClusterUID": true, "targetAccountKey": true, "gitConnectionKey": true, "readSecretMode": true, "repositoryURL": true, "branch": true, "root": true, "readSecret": true, "serviceAccount": true, "caBundle": true, "releaseNamespace": true, "repositoryOwner": true, "repositoryAPI": true, "repositoryHost": true, "repositoryPrefix": true}
 	for k := range raw {
-		if !keys[k] && k != "applicationRepoName" {
+		if k != "targetMode" && k != "fleetTargets" && !keys[k] && k != "applicationRepoName" {
 			return Config{}, ErrConfig
 		}
 	}

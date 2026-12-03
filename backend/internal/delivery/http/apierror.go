@@ -69,6 +69,7 @@ const (
 	codeNotFound                  = "NOT_FOUND"
 	codeRequestTooLarge           = "REQUEST_TOO_LARGE"
 	codeStaleVersion              = "STALE_VERSION"
+	codeFleetDefinitionTarget     = "FLEET_DEFINITION_TARGET_UNAVAILABLE"
 	codeFleetTargetMismatch       = "FLEET_TARGET_MISMATCH"
 	codePromotionBlocked          = "PROMOTION_BLOCKED"
 	codeStalePreview              = "STALE_PREVIEW"
@@ -157,6 +158,7 @@ var publicErrors = map[string]publicError{
 	codeNotFound:                        {http.StatusNotFound, "not found"},
 	codeRequestTooLarge:                 {http.StatusRequestEntityTooLarge, "the request is too large"},
 	codeStaleVersion:                    {http.StatusConflict, "the data changed since it was loaded"},
+	codeFleetDefinitionTarget:           {http.StatusUnprocessableEntity, "the cluster Definition must select a verified Fleet registration for this environment"},
 	codeFleetTargetMismatch:             {http.StatusUnprocessableEntity, "workload placement does not match the Fleet target"},
 	codePromotionBlocked:                {http.StatusUnprocessableEntity, "the release cannot be promoted"},
 	codeStalePreview:                    {http.StatusConflict, "the preview is stale"},

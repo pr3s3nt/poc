@@ -2698,3 +2698,11 @@ workloads retain Production bindings and runtime settings. Newly added workloads
 use portable references and target template defaults. Mutable tags and
 environment-specific inputs that cannot be resolved safely block Preview.
 See [UC-06](usecase/UC-06/specification.md#đưa-bản-staging-lên-production--issue-105).
+
+### Definition-selected Fleet targets (issue #114)
+
+New Fleet workspace bindings support selecting the downstream registration via
+the matched existing-cluster Definition. Production uses the same application
+repository allocation as Staging. Preview checks the Definition and account;
+admission persists the registration for subsequent deployments and observation.
+Existing fixed-target bindings retain their configured layout.

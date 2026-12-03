@@ -23,6 +23,7 @@ const (
 // Selection is intent only. Saving it does not change the applied manager.
 type Selection struct {
 	Mode           Mode   `json:"mode"`
+	FleetTarget    string `json:"fleetTarget,omitempty"`
 	BindingID      string `json:"bindingId,omitempty"`
 	BindingVersion int64  `json:"bindingVersion,omitempty"`
 	SelfHeal       bool   `json:"selfHeal"`
@@ -39,7 +40,7 @@ func (s Selection) Validate() error {
 	s = s.Effective()
 	switch s.Mode {
 	case Direct:
-		if s.BindingID != "" || s.BindingVersion != 0 || s.SelfHeal {
+		if s.BindingID != "" || s.BindingVersion != 0 || s.FleetTarget != "" || s.SelfHeal {
 			return ErrInvalid
 		}
 	case CD:

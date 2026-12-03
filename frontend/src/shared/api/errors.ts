@@ -30,6 +30,7 @@ const messageTable = {
   NOT_FOUND: t('shared.errors.thisItemWasNotFound'),
   REQUEST_TOO_LARGE: t('shared.errors.theSubmittedContentIsToo'),
   STALE_VERSION: t('shared.errors.theDataChangedSinceIt'),
+  FLEET_DEFINITION_TARGET_UNAVAILABLE: t('cd.definitionTargetUnavailable'),
   FLEET_TARGET_MISMATCH: t('promotion.reason.FLEET_TARGET_MISMATCH'),
   PROMOTION_BLOCKED: t('promotion.blocked'),
   STALE_PREVIEW: t('shared.errors.thePreviewIsStalePreview'),

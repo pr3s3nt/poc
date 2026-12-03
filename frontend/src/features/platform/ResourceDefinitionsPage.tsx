@@ -125,6 +125,7 @@ export function ResourceDefinitionsPage({ initialResourceType = '' }: { initialR
  const [gatewayCluster, setGatewayCluster] = useState('');
  const [templateDraft, setTemplateDraft] = useState<TemplateDriverDraft>(emptyTemplateDriver);
  const [endpointDraft, setEndpointDraft] = useState<EndpointDriverDraft>(emptyEndpointReference);
+  const [fleetCluster, setFleetCluster] = useState('');
   const [clusterMethod, setClusterMethod] = useState<'terraform' | 'existing-cluster'>('terraform');
   const [pinChoice, setPinChoice] = useState('');
   const [sourceMode, setSourceMode] = useState<'installed' | 'git' | 'zip' | 'catalog'>('git');
@@ -265,7 +266,7 @@ export function ResourceDefinitionsPage({ initialResourceType = '' }: { initialR
     }
     if (existingCluster && pin) {
       const provision = draft.provMode === 'typed' ? rowsToProvision(draft.rows) : parseObjectText(draft.provJSON, t('platform.resourceDefinitions.relatedResourceRules'));
-      return provision.value ? { values: { variables: {} }, provision: provision.value } : { problem: t('platform.resourceDefinitions.checkTheRelatedResourceRules') };
+      return provision.value ? { values: { variables: {}, ...(fleetCluster.trim() ? { fleetCluster: fleetCluster.trim() } : {}) }, provision: provision.value } : { problem: t('platform.resourceDefinitions.checkTheRelatedResourceRules') };
     }
     if (!pin?.source) return { problem: t('platform.resourceDefinitions.chooseAResourceTypeWith') };
     let variables: Record<string, unknown>, provision: Record<string, unknown>;
@@ -323,6 +324,7 @@ export function ResourceDefinitionsPage({ initialResourceType = '' }: { initialR
   }
 
   function resetForm() {
+    setFleetCluster('');
     code.reset();
     setTab('configuration'); setAdvancedOpen(false); setTemplateDraft(emptyTemplateDriver()); setEndpointDraft(emptyEndpointReference()); setGatewayPolicy(emptyEndpointDriver()); setGatewayDriver('echo'); setGatewayCluster('');
     setSourceMode('git'); setGitPin(null); setCatalogSelection(undefined); setInitialCatalogSelection(undefined); setGitDraftVersion((version) => version + 1); setClusterMethod('terraform');
@@ -337,6 +339,8 @@ export function ResourceDefinitionsPage({ initialResourceType = '' }: { initialR
   }
 
   function hydrateDefinition(definition: Definition) {
+    const target = definition.driverInputs?.values?.fleetCluster;
+    setFleetCluster(typeof target === 'string' ? target : '');
     setChangingSource(false); setSourceLost(false);
     if (definition.driverType !== 'terraform') { setSourceMode('git'); setCatalogSelection(undefined); setGitPin(null); }
  if (definition.resourceType === 'k8s-gateway' && ['echo', 'existing-gateway'].includes(definition.driverType)) {
@@ -581,7 +585,7 @@ export function ResourceDefinitionsPage({ initialResourceType = '' }: { initialR
         {isTemplate ? <TemplateDriverFields key={editing?.key ?? 'new'} value={templateDraft} onChange={setTemplateDraft} disabled={saving} editing={Boolean(editing)} /> : null}
         {isEndpoint && pin ? <EndpointDriverFields value={endpointDraft} onChange={setEndpointDraft} disabled={saving || !typesReady} gatewayType={types.find((type) => type.key === 'k8s-gateway')} /> : null}
         {isGateway && pin ? <><section className="definition-card"><ResourceClassReferenceField label={t('gatewayDriver.clusterClass')} type={types.find((type) => type.key === clusterType)} resourceType={clusterType} output="cluster" value={gatewayCluster} disabled={saving || !typesReady} onChange={setGatewayCluster} /></section><EndpointDriverFields title={t('gatewayDriver.title')} value={gatewayPolicy} onChange={setGatewayPolicy} disabled={saving} /></> : null}
-        {existingCluster ? <section className="definition-card"><h3>{t('platform.resourceDefinitions.existingCluster')}</h3><p>{t('platform.resourceDefinitions.chooseAnInternalAccountRegistered')}</p></section> : null}
+        {existingCluster ? <section className="definition-card"><h3>{t('platform.resourceDefinitions.existingCluster')}</h3><p>{t('platform.resourceDefinitions.chooseAnInternalAccountRegistered')}</p><label>{t('cd.definitionCluster')}<input value={fleetCluster} onChange={e => setFleetCluster(e.target.value)} /></label></section> : null}
         <section hidden={existingCluster || isTemplate || isEndpoint || isGateway} className="definition-card definition-module" aria-label={t('platform.resourceDefinitions.terraformModule')}><div className="definition-card-title"><span className="definition-step">1</span><h3>{t('platform.resourceDefinitions.terraformModule')}</h3>{pin ? <span className="definition-verified">{t('platform.resourceDefinitions.verified')}</span> : null}</div>
         {pin?.source ? <SavedSourceSummary source={moduleOrigin(pin.source)} catalog={catalogSelection} /> : null}
         {editing && !changingSource && !sourceLost ? <Button type="button" disabled={saving} onClick={() => { setChangingSource(true); if (!authoringFeatures.nonGitDefinitionSources) { setSourceMode('git'); setGitPin(null); setCatalogSelection(undefined); } }}>{t('sourceSummary.change')}</Button> : null}

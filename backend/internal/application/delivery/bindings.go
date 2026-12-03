@@ -189,6 +189,39 @@ func (s *Bindings) Register(ctx context.Context, orgKey string, cmd RegisterBind
 	} else if cmd.RetainWriterCredential {
 		return domain.BindingVersion{}, domain.ErrInvalid
 	}
+	if _, supplied := b.Config["fleetTargets"]; supplied {
+		return domain.BindingVersion{}, domain.ErrInvalid
+	}
+	if b.Config["targetMode"] == "DEFINITION" {
+		inspector, ok := provider.(port.ConfigurationInspector)
+		if !ok || b.ProviderKind != "fleet" || b.Config["production.targetCluster"] != "" {
+			return domain.BindingVersion{}, domain.ErrInvalid
+		}
+		discovery, err := inspector.InspectConfiguration(ctx, b)
+		if err != nil {
+			return domain.BindingVersion{}, err
+		}
+		targets := domain.FleetTargets{}
+		for _, option := range discovery.Options["targetCluster"] {
+			if option.Disabled || option.Values["workspace"] != b.Config["workspace"] {
+				continue
+			}
+			targets[option.Value] = option.Values
+			if len(targets) == 1 {
+				for key, value := range option.Values {
+					b.Config[key] = value
+				}
+			}
+		}
+		if len(targets) == 0 {
+			return domain.BindingVersion{}, domain.ErrUnsupported
+		}
+		raw, err := json.Marshal(targets)
+		if err != nil {
+			return domain.BindingVersion{}, err
+		}
+		b.Config["fleetTargets"] = string(raw)
+	}
 	if managed, ok := provider.(port.ApplicationRepositoryBinding); ok {
 		policy, err := managed.RepositoryPolicy(b)
 		if err != nil || !policy.Enabled {
@@ -301,6 +334,18 @@ func (s *Bindings) Select(ctx context.Context, orgKey string, cmd persistence.De
 	org, err := s.store.GetOrganization(ctx, orgKey)
 	if err != nil {
 		return environment.Environment{}, err
+	}
+	current, err := s.store.GetEnvironment(ctx, cmd.ApplicationKey, cmd.EnvironmentKey)
+	if err != nil {
+		return environment.Environment{}, err
+	}
+	if cmd.Selection.FleetTarget != "" && cmd.Selection.FleetTarget != current.DesiredDelivery.FleetTarget {
+		return environment.Environment{}, domain.ErrUnsupported
+	}
+	if cmd.Selection.BindingID == current.DesiredDelivery.BindingID && cmd.Selection.BindingVersion == current.DesiredDelivery.BindingVersion {
+		cmd.Selection.FleetTarget = current.DesiredDelivery.FleetTarget
+	} else if cmd.Selection.FleetTarget != "" {
+		return environment.Environment{}, domain.ErrUnsupported
 	}
 	cmd.OrganizationID = org.ID
 	return s.store.SelectDelivery(ctx, cmd)

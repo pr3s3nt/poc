@@ -42,6 +42,9 @@ Service -> DeltaSnapshotRepo: Save(immutable snapshot) <<transaction A>>
 Service -> SetRepo: Save(candidateSet) <<transaction A>>
 Service -> DeploymentRepo: SavePlan + safe desired review; bind admitted reviewRequestId; attach snapshot, mark PROVISIONING <<transaction A>>
 Service -> EnvRepo: Admit operation owner/fence under pinned versions (short transaction)
+opt Definition-selected Fleet binding
+  Service -> EnvRepo: Pin verified registration from reviewed cluster Definition under operation fence
+end
 Service -> Provisioner: Provision(plan.ResourceBatches, owner/fence) [MS-09]
 Provisioner --> Service: ProvisionResult(typed outputs, per-consumer target pins)
 Service -> Resolver: ResolveWorkloadBindings(candidate, outputs) [MS-10]

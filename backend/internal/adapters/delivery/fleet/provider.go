@@ -60,6 +60,22 @@ func (p *Provider) Verify(ctx context.Context, b port.BindingVersion) (port.Veri
 	if err != nil {
 		return result, err
 	}
+	if result.Ready && b.Config["targetMode"] == "DEFINITION" {
+		targets, err := b.FleetTargets()
+		if err != nil {
+			return port.Verification{}, err
+		}
+		for name := range targets {
+			selected, err := b.WithFleetTarget(name)
+			if err != nil {
+				return port.Verification{}, err
+			}
+			result, err = p.Manager.Verifier.Verify(ctx, selected)
+			if err != nil || !result.Ready {
+				return result, err
+			}
+		}
+	}
 	if result.Ready && b.Config["production.targetCluster"] != "" {
 		production, err := environmentConfig(b.Config, "production")
 		if err != nil {

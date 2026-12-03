@@ -158,6 +158,21 @@ func (s *Service) deployClaimed(lease *envops.Lease, orgKey, appKey, envKey, act
 	if err != nil {
 		return report, err
 	}
+	if preview.DeliveryBindingPin.DefinitionTargets && env.DesiredDelivery.FleetTarget == "" && preview.DeliveryBindingPin.FleetCluster != "" {
+		if env.Version != preview.BaseVersion || env.DeliveryConfigRevision != preview.DeliveryConfigurationRevision || env.DesiredDelivery != preview.DesiredDelivery || env.AppliedDelivery != preview.AppliedDelivery {
+			return report, ErrStalePreview
+		}
+		admission, ok := s.store.(persistence.FleetTargetAdmission)
+		if !ok {
+			return report, deliveryapp.ErrUnavailable
+		}
+		if err := admission.AdmitFleetTarget(ctx, env, preview.DeliveryBindingPin.FleetCluster); err != nil {
+			return report, err
+		}
+		env.DesiredDelivery.FleetTarget = preview.DeliveryBindingPin.FleetCluster
+		env.AppliedDelivery = env.DesiredDelivery
+		preview.DesiredDelivery, preview.AppliedDelivery = env.DesiredDelivery, env.AppliedDelivery
+	}
 	if !preview.DeliveryTransfer && !preview.DeliveryPolicyOnly {
 		staged, err := s.deployer.UsesEnvironmentBundle(ctx, orgKey, env)
 		if err != nil {

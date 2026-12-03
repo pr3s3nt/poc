@@ -194,3 +194,23 @@ func (s *Store) ActivateDelivery(ctx context.Context, cmd persistence.DeliveryAc
 		return nil
 	})
 }
+
+func (s *Store) AdmitFleetTarget(ctx context.Context, env environment.Environment, target string) error {
+	if _, ok := persistence.OwnerFrom(ctx); !ok || target == "" || env.DesiredDelivery.FleetTarget != "" || env.DesiredDelivery != env.AppliedDelivery {
+		return persistence.ErrOperationLost
+	}
+	return s.fenced(ctx, func(ctx context.Context) error {
+		before, _ := json.Marshal(env.DesiredDelivery)
+		selected := env.DesiredDelivery
+		selected.FleetTarget = target
+		after, _ := json.Marshal(selected)
+		tag, err := s.q(ctx).Exec(ctx, `UPDATE environments SET desired_delivery=$2,applied_delivery=$2 WHERE id=$1 AND desired_delivery=$3 AND applied_delivery=$3 AND delivery_config_revision=$4 AND active_operation_id=$5 AND version=$6`, env.ID, after, before, env.DeliveryConfigRevision, ownerArg(ctx), env.Version)
+		if err != nil {
+			return translate(err)
+		}
+		if tag.RowsAffected() != 1 {
+			return persistence.ErrVersionConflict
+		}
+		return nil
+	})
+}

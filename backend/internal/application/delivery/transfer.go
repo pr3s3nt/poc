@@ -256,6 +256,9 @@ func (c *Coordinator) sourceProvider(ctx context.Context, e persistence.Delivery
 	if e.Revision.Selection.Effective().Mode == domain.CD {
 		var err error
 		b, err = c.Store.GetDeliveryBinding(ctx, e.OrganizationID, e.Revision.Selection.BindingID, e.Revision.Selection.BindingVersion)
+		if err == nil {
+			b, err = b.WithFleetTarget(e.Revision.Selection.FleetTarget)
+		}
 		if err != nil {
 			return b, nil, err
 		}

@@ -16,6 +16,8 @@ import (
 // Definition registrations (UC-02 BR-05, UC-03 BR-10). It is enforced only on
 // public registration; legacy catalog reads, seeds and the planner keep their
 // own rules.
+var fleetRegistrationName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
 var publicID = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 // reservedTypeKeys are the virtual Workload Resource Types (UC-02 BR-06).
@@ -92,6 +94,11 @@ func validateDriverInputShape(def resource.Definition) (map[string]any, error) {
 	}
 	for _, key := range sortedKeys(values) {
 		switch {
+		case key == "fleetCluster" && def.DriverType == resource.DriverExistingCluster:
+			name, ok := values[key].(string)
+			if !ok || !fleetRegistrationName.MatchString(name) {
+				return nil, errors.New("fleetCluster must be a registered cluster name")
+			}
 		case key == "variables":
 		case key == "source":
 			return nil, fmt.Errorf("driverInputs.values.source is only supported for the Terraform driver")

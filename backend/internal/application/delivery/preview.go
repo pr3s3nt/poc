@@ -13,6 +13,7 @@ import (
 // configuration stays private; immutable binding version/config is referenced by
 // the selection. Read through the caller's snapshot, never an outer store.
 type PreviewPin struct {
+	DefinitionTargets  bool   `json:"definitionTargets,omitempty"`
 	FleetCluster       string `json:"fleetCluster,omitempty"`
 	FleetAccount       string `json:"fleetAccount,omitempty"`
 	Revision           int64  `json:"revision"`
@@ -71,6 +72,16 @@ func PinForPreview(ctx context.Context, st persistence.Store, orgKey string, env
 	}
 	// Only the opt-in layout adds preview pins; historical release snapshots
 	// remain comparable when a single-target environment rolls back.
+	if b.ProviderKind == "fleet" && b.Config["targetMode"] == "DEFINITION" {
+		pin.DefinitionTargets = true
+		if selection.FleetTarget != "" {
+			b, err = b.WithFleetTarget(selection.FleetTarget)
+			if err != nil {
+				return PreviewPin{}, err
+			}
+			pin.FleetCluster, pin.FleetAccount = b.Config["targetCluster"], b.Config["targetAccountKey"]
+		}
+	}
 	if b.ProviderKind == "fleet" && b.Config["production.targetCluster"] != "" {
 		prefix := ""
 		if env.Key == "production" {

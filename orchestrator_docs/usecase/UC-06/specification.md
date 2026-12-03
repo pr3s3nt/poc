@@ -547,3 +547,16 @@ Khi Preview hoặc Deploy chặn promotion vì cấu hình workload, Console hi�
 tên workload, phần cấu hình bị chặn và hướng kiểm tra. API chỉ trả định danh
 workload và loại lỗi đã cho phép, không trả giá trị biến, nội dung secret hoặc
 thông báo lỗi thô. Điều kiện chấp nhận promotion giữ theo quy tắc ở trên.
+
+## Fleet target selected by Resource Definition (issue #114)
+
+A workspace binding can publish a directory of physically verified Fleet
+registrations. The winning existing-cluster Definition for a workload identifies
+the registration by name in driverInputs.values.fleetCluster. Its Driver Account
+must match the registration's verified Kubernetes account. Staging and Production
+may select different Definitions through the existing matching criteria.
+Preview identifies the winning Definition and Fleet cluster; an unresolved or
+conflicting placement prevents admission. The first confirmed deployment pins
+the registration before external effects. A retry, observation or withdrawal
+uses that same physical registration. A new Definition cannot implicitly move
+an active Environment. Existing binding versions retain their original targets.

@@ -14,6 +14,7 @@ func (p *Provider) ConfigurationFields() []port.ConfigurationField {
 	add("targetAccountKey", "account", "", true, false)
 	add("gitConnectionKey", "gitConnection", "", false, false)
 	add("workspace", "text", "fleet-local", true, false)
+	add("targetMode", "text", "DEFINITION", false, false)
 	add("targetCluster", "text", "local", true, false)
 	add("productionTarget", "text", "", false, false)
 	return fields

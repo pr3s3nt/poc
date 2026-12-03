@@ -32,6 +32,7 @@ import (
 	"orchestrator/internal/ports/persistence"
 )
 
+var ErrFleetDefinitionTarget = errors.New("cluster Definition requires a verified Fleet target in the selected workspace")
 var ErrStalePreview = errors.New("pending: preview is stale; preview changes again")
 var ErrInvalid = errors.New("pending: invalid desired configuration")
 
@@ -524,6 +525,34 @@ func (s *Service) previewInWithSource(ctx context.Context, st persistence.Store,
 		}
 		change := Change{Rendering: plan.Rendering[id], WorkloadID: id, Action: action, Delta: plan.Delta, Resources: plan.Classification, ResourceIntents: plan.ResourceIntents(baselines.Reader()), Placements: plan.PlacementList(), PlanHash: plan.PlanHash}
 		for _, placement := range change.Placements {
+			if deliveryPin.DefinitionTargets && placement.Source == planning.PlacementWorkloadReference {
+				var cluster string
+				for _, def := range definitions {
+					if def.Key == placement.ClusterDefinition && def.DriverType == resource.DriverExistingCluster {
+						cluster, _ = def.DriverValues()["fleetCluster"].(string)
+						break
+					}
+				}
+				if cluster == "" || (deliveryPin.FleetCluster != "" && cluster != deliveryPin.FleetCluster) {
+					return Preview{}, ErrFleetDefinitionTarget
+				}
+				if deliveryPin.FleetCluster == "" {
+					if len(set.Document.Modules) != 0 || deliveryPending {
+						return Preview{}, ErrStalePreview
+					}
+					selected := env
+					selected.DesiredDelivery.FleetTarget = cluster
+					selected.AppliedDelivery = selected.DesiredDelivery
+					deliveryPin, err = deliveryapp.PinForPreview(ctx, st, app.OrganizationKey, selected)
+					if errors.Is(err, deliverydomain.ErrUnsupported) {
+						return Preview{}, ErrFleetDefinitionTarget
+					}
+					if err != nil {
+						return Preview{}, err
+					}
+					preview.DeliveryBindingPin = deliveryPin
+				}
+			}
 			if deliveryPin.FleetCluster != "" && placement.Source == planning.PlacementWorkloadReference && placement.Provider == planning.ClusterExisting && placement.Account != deliveryPin.FleetAccount {
 				return Preview{}, &FleetTargetMismatch{PlannerAccount: placement.Account, FleetCluster: deliveryPin.FleetCluster}
 			}
@@ -542,6 +571,9 @@ func (s *Service) previewInWithSource(ctx context.Context, st persistence.Store,
 				return Preview{}, publicPlanningError(id, err)
 			}
 			change.Endpoint = &desired
+		}
+		if deliveryPin.DefinitionTargets && deliveryPin.FleetCluster == "" {
+			return Preview{}, ErrFleetDefinitionTarget
 		}
 		preview.Changes = append(preview.Changes, change)
 		preview.lastPlan = plan

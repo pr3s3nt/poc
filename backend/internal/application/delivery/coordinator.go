@@ -106,6 +106,13 @@ func (c *Coordinator) resolveBinding(ctx context.Context, orgKey string, env env
 	if err != nil {
 		return b, nil, err
 	}
+	if b.Config["targetMode"] == "DEFINITION" && selection.FleetTarget == "" {
+		return b, nil, domain.ErrUnsupported
+	}
+	b, err = b.WithFleetTarget(selection.FleetTarget)
+	if err != nil {
+		return b, nil, err
+	}
 	if b.Status != domain.BindingReady {
 		return b, nil, domain.ErrUnsupported
 	}

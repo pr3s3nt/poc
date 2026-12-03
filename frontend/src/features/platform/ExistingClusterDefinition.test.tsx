@@ -117,3 +117,17 @@ describe('existing-cluster in the shared Definition editor (UI3-05)', () => {
   });
 
 });
+
+it('saves the Fleet registration with the existing-cluster Definition criteria', async () => {
+  const user = userEvent.setup();
+  const { posted } = await open(user);
+  await user.click(screen.getByRole('button', { name: 'Tạo cấu hình' }));
+  await user.selectOptions(field('Loại tài nguyên'), 'k8s-cluster');
+  await user.selectOptions(field('Cách cung cấp cluster'), 'existing-cluster');
+  await user.selectOptions(await screen.findByLabelText('Tài khoản hạ tầng'), 'internal-cluster');
+  await user.type(field('ID cấu hình (Definition ID)'), 'cluster-prd');
+  await user.type(field('Tên hiển thị'), 'Production');
+  await user.type(field('Tên cụm đã đăng ký trong Fleet'), 'prd');
+  await user.click(within(section()).getByRole('button', { name: 'Đăng ký cấu hình tài nguyên' }));
+  await waitFor(() => expect(posted[0]).toMatchObject({driverInputs: {values: {fleetCluster: 'prd'}}, driverAccount: 'internal-cluster'}));
+});

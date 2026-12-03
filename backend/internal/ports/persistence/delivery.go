@@ -42,3 +42,9 @@ type DeliveryActivation struct {
 type DeliveryActivationRepository interface {
 	ActivateDelivery(context.Context, DeliveryActivation) error
 }
+
+// FleetTargetAdmission pins the reviewed workspace entry before the first
+// external effect. The operation owner and previous selection are checked atomically.
+type FleetTargetAdmission interface {
+	AdmitFleetTarget(context.Context, environment.Environment, string) error
+}
