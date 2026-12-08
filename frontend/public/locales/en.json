@@ -3875,6 +3875,8 @@
   "cd.reason.RELEASE_NAMESPACE_MISSING": "Cannot access the release namespace. Check the namespace and workload account permissions.",
   "cd.reason.SERVICE_ACCOUNT_MISSING": "Cannot access the deployment ServiceAccount in the agent namespace. Check the resource and account permissions.",
   "cd.reason.GIT_ACCESS_FAILED": "Git verification failed. Check connection scope, owner and token permissions in Git settings.",
+  "cd.reason.HUB_NOT_READY": "The Argo CD hub is not ready, or this CD configuration does not use the hub account. Install the hub in the Argo CD section of an account under Infrastructure accounts.",
+  "cd.reason.GIT_CA_UNSUPPORTED": "Argo CD does not support a Git server with a private CA yet. Use Git with a public certificate or choose Fleet.",
   "cd.reason.VERIFICATION_FAILED": "Verification failed. Check the account, Fleet controller and selected cluster.",
   "cd.reason.CONTROLLER_UNAVAILABLE": "Fleet controller is unavailable. Check its Deployment and management account permissions.",
   "cd.reason.VERSION_UNSUPPORTED": "Fleet version is unsupported. Check the controller version.",

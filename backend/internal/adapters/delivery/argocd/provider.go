@@ -38,6 +38,7 @@ type HubCluster interface {
 	Apply(ctx context.Context, t clustersetup.Target, objects []map[string]any, force bool) ([]persistence.ClusterObject, error)
 	Get(ctx context.Context, t clustersetup.Target, apiVersion, kind, namespace, name string) (map[string]any, bool, error)
 	Delete(ctx context.Context, t clustersetup.Target, o persistence.ClusterObject) error
+	List(ctx context.Context, t clustersetup.Target, apiVersion, kind, namespace string) ([]map[string]any, error)
 }
 
 type PublisherResolver interface {
@@ -130,6 +131,9 @@ func (p *Provider) Verify(ctx context.Context, b port.BindingVersion) (port.Veri
 		return port.Verification{ReasonCode: "HUB_NOT_READY", CheckedAt: now}, nil
 	}
 	cfg, err := ParseConfig(b.Config)
+	if errors.Is(err, ErrGitCA) {
+		return port.Verification{ReasonCode: "GIT_CA_UNSUPPORTED", CheckedAt: now}, nil
+	}
 	if err != nil {
 		return port.Verification{ReasonCode: "VERIFICATION_FAILED", CheckedAt: now}, err
 	}
@@ -399,6 +403,8 @@ func (p *Provider) Observe(ctx context.Context, i port.Intent, r port.Receipt) (
 	if err != nil {
 		return out, err
 	}
+	rank := map[domain.Health]int{domain.Healthy: 0, domain.Progressing: 1, domain.Degraded: 2}
+	liveWorst := domain.Healthy
 	for _, ref := range refs {
 		obj, ok := live[ref.Key()]
 		if !ok {
@@ -412,14 +418,19 @@ func (p *Provider) Observe(ctx context.Context, i port.Intent, r port.Receipt) (
 			out.Sync, out.Health = domain.Pending, domain.Progressing
 			return out, nil
 		}
-		o := domain.ObjectObservation{APIVersion: ref.APIVersion, Kind: ref.Kind, Name: ref.Name, Namespace: i.Target.Namespace, UID: uid}
+		// The live object's own status decides readiness; Argo CD 3 may not
+		// persist per-resource health, and a missing value is not healthy.
+		o := domain.ObjectObservation{APIVersion: ref.APIVersion, Kind: ref.Kind, Name: ref.Name, Namespace: i.Target.Namespace, UID: uid, Health: k8s.ObjectHealth(ref.Kind, obj)}
 		switch health[ref.Kind+"/"+ref.Name] {
-		case "Healthy":
-			o.Health = domain.Healthy
 		case "Degraded":
 			o.Health = domain.Degraded
 		case "Progressing", "Missing":
-			o.Health = domain.Progressing
+			if o.Health == domain.Healthy {
+				o.Health = domain.Progressing
+			}
+		}
+		if rank[o.Health] > rank[liveWorst] {
+			liveWorst = o.Health
 		}
 		out.Objects = append(out.Objects, o)
 	}
@@ -435,6 +446,9 @@ func (p *Provider) Observe(ctx context.Context, i port.Intent, r port.Receipt) (
 		out.Health = domain.Degraded
 	default:
 		out.Health = domain.Progressing
+	}
+	if rank[liveWorst] > rank[out.Health] {
+		out.Health = liveWorst
 	}
 	out.ObservedAt = time.Now().UTC()
 	return out, nil
@@ -477,9 +491,66 @@ func (p *Provider) Withdraw(ctx context.Context, i port.Intent, r port.Receipt) 
 			return port.WithdrawalProof{}, err
 		}
 	}
+	if err == nil || !found {
+		if err := p.releaseShared(ctx, i, r.Handle["application"]); err != nil {
+			return port.WithdrawalProof{}, err
+		}
+	}
 	var refs []execution.ObjectRef
 	_ = json.Unmarshal([]byte(r.Handle["inventory"]), &refs)
 	return port.WithdrawalProof{Receipt: r, ManagementStopped: true, RetainedObjects: refs}, nil
+}
+
+// releaseShared removes the Environment's AppProject once no Application uses
+// it, and the repository Secret (a reader credential) once no Application
+// reads that repository. Each is deleted only when its labels show this
+// Organization/Environment created it, by exact UID.
+func (p *Provider) releaseShared(ctx context.Context, i port.Intent, withdrawn string) error {
+	hub, err := p.hub(ctx, i.OrganizationKey, i.Binding)
+	if err != nil {
+		return err
+	}
+	apps, err := p.Cluster.List(ctx, hub, applicationAPI, "Application", argoNamespace)
+	if err != nil {
+		return err
+	}
+	cfg, _ := ParseConfig(i.Binding.Config)
+	projectUsed, repoUsed := false, false
+	for _, app := range apps {
+		md, _ := app["metadata"].(map[string]any)
+		if md["name"] == withdrawn {
+			continue
+		}
+		spec, _ := app["spec"].(map[string]any)
+		src, _ := spec["source"].(map[string]any)
+		projectUsed = projectUsed || spec["project"] == projectName(i)
+		repoUsed = repoUsed || (cfg.RepositoryURL != "" && src["repoURL"] == cfg.RepositoryURL)
+	}
+	release := func(apiVersion, kind, name string, want map[string]any) error {
+		obj, found, err := p.Cluster.Get(ctx, hub, apiVersion, kind, argoNamespace, name)
+		if err != nil || !found {
+			return err
+		}
+		md, _ := obj["metadata"].(map[string]any)
+		labels, _ := md["labels"].(map[string]any)
+		for k, v := range want {
+			if labels[k] != v {
+				return nil // not ours: leave it
+			}
+		}
+		uid, _ := md["uid"].(string)
+		return p.Cluster.Delete(ctx, hub, persistence.ClusterObject{APIVersion: apiVersion, Kind: kind, Namespace: argoNamespace, Name: name, UID: uid})
+	}
+	org := i.Revision.Scope.OrganizationID
+	if !projectUsed {
+		if err := release(applicationAPI, "AppProject", projectName(i), map[string]any{"orchestrator.io/organization-id": org, "orchestrator.io/environment-id": i.Revision.Scope.EnvironmentID}); err != nil {
+			return err
+		}
+	}
+	if !repoUsed && cfg.RepositoryURL != "" {
+		return release("v1", "Secret", repoSecretName(org, cfg.RepositoryURL), map[string]any{secretType: "repository", "orchestrator.io/organization-id": org})
+	}
+	return nil
 }
 
 func (p *Provider) Reconcile(context.Context, port.Intent, port.Receipt) (port.Receipt, error) {

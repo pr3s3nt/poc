@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,15 @@ func (f *fakeCluster) Apply(_ context.Context, _ clustersetup.Target, objs []map
 func (f *fakeCluster) Get(_ context.Context, _ clustersetup.Target, _, kind, _, name string) (map[string]any, bool, error) {
 	o, ok := f.objects[key(kind, name)]
 	return o, ok, nil
+}
+func (f *fakeCluster) List(_ context.Context, _ clustersetup.Target, _, kind, _ string) ([]map[string]any, error) {
+	var out []map[string]any
+	for _, o := range f.objects {
+		if o["kind"] == kind {
+			out = append(out, o)
+		}
+	}
+	return out, nil
 }
 func (f *fakeCluster) Delete(_ context.Context, _ clustersetup.Target, o persistence.ClusterObject) error {
 	cur, ok := f.objects[key(o.Kind, o.Name)]
@@ -178,7 +188,8 @@ func (h *harness) live(i port.Intent, kind, name, uid string) {
 	if kind == "Service" {
 		api = "v1"
 	}
-	h.spoke.live[api+"/"+kind+"/"+name] = map[string]any{"metadata": map[string]any{"uid": uid, "annotations": map[string]any{RevisionAnnotation: i.Revision.ID}}}
+	h.spoke.live[api+"/"+kind+"/"+name] = map[string]any{"metadata": map[string]any{"uid": uid, "generation": float64(2), "annotations": map[string]any{RevisionAnnotation: i.Revision.ID}},
+		"spec": map[string]any{"replicas": float64(1)}, "status": map[string]any{"observedGeneration": float64(2), "readyReplicas": float64(1), "updatedReplicas": float64(1), "availableReplicas": float64(1)}}
 }
 
 func TestPackagePublishesPlainManifestsWithoutFleetFiles(t *testing.T) {
@@ -289,6 +300,14 @@ func TestObserveReadinessDriftAndFailure(t *testing.T) {
 	if err != nil || !o.Ready(i.Revision, time.Now().UTC(), time.Minute) || len(o.Objects) != 2 || o.Objects[0].UID == "" {
 		t.Fatalf("an object awaiting prune must not hold readiness: %v %+v", err, o)
 	}
+	// Argo CD 3 may record no per-resource health: the live rollout decides.
+	delete(web, "health")
+	h.sync(name, "Succeeded", web, svc)
+	h.spoke.live["apps/v1/Deployment/web"]["status"].(map[string]any)["updatedReplicas"] = float64(0)
+	if o, _ := h.p.Observe(ctx, i, r); o.Health != domain.Progressing || o.Ready(i.Revision, time.Now().UTC(), time.Minute) {
+		t.Fatalf("an unfinished rollout is never ready: %+v", o)
+	}
+	h.spoke.live["apps/v1/Deployment/web"]["status"].(map[string]any)["updatedReplicas"] = float64(1)
 	web["status"] = "OutOfSync"
 	h.sync(name, "Succeeded", web, svc)
 	if o, _ := h.p.Observe(ctx, i, r); o.Drift != domain.Detected || o.Sync != domain.OutOfSync {
@@ -320,13 +339,18 @@ func TestWithdrawRetainsObjectsAndPruneIsGuarded(t *testing.T) {
 	if err := h.p.PruneReleasedObjects(ctx, i, r, current); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("an object of the ready revision must never be pruned: %v", err)
 	}
+	// The other Environment still reads the repository: only this
+	// Environment's AppProject goes with its last Application.
+	h.cluster.objects[key("Application", "other-env")] = map[string]any{"kind": "Application", "metadata": map[string]any{"name": "other-env", "uid": "x"},
+		"spec": map[string]any{"project": "orch-env-other", "source": map[string]any{"repoURL": "https://github.com/acme/app-deploy.git"}}}
 	proof, err := h.p.Withdraw(ctx, i, r)
-	if err != nil || !proof.ManagementStopped || len(h.cluster.deleted) != 1 || len(h.spoke.removed) != 1 {
-		t.Fatalf("withdraw: %v %+v", err, proof)
+	if err != nil || !proof.ManagementStopped || len(h.spoke.removed) != 1 || !slices.Equal(h.cluster.deleted, []string{name, projectName(i)}) {
+		t.Fatalf("withdraw: %v %+v %v", err, proof, h.cluster.deleted)
 	}
+	delete(h.cluster.objects, key("Application", "other-env"))
 	// Idempotent once the Application is gone.
-	if proof, err := h.p.Withdraw(ctx, i, r); err != nil || !proof.ManagementStopped {
-		t.Fatalf("repeat withdraw: %v", err)
+	if proof, err := h.p.Withdraw(ctx, i, r); err != nil || !proof.ManagementStopped || h.cluster.deleted[len(h.cluster.deleted)-1] != repoSecretName("org", "https://github.com/acme/app-deploy.git") {
+		t.Fatalf("repeat withdraw must release the unused reader credential: %v %v", err, h.cluster.deleted)
 	}
 	if err := h.p.RemoveRetainedObjects(ctx, i, r, current); err != nil || len(h.spoke.removed) != 2 {
 		t.Fatalf("remove retained: %v", err)
@@ -338,6 +362,15 @@ func TestRepositoryBindingAndConfiguration(t *testing.T) {
 	b := port.BindingVersion{ID: "binding", Version: 1, OrganizationID: "org", ProviderKind: Kind, Config: map[string]string{"repositoryOwner": "acme", "repositoryAPI": "https://api.github.com", "repositoryHost": "https://github.com", "repositoryPrefix": "orch-app-", "root": "environments"}}
 	if err := p.ValidateConfiguration(b); err != nil {
 		t.Fatal(err)
+	}
+	b.Config["caBundle"] = ""
+	if err := p.ValidateConfiguration(b); err != nil {
+		t.Fatal("platform Git without a CA is accepted:", err)
+	}
+	ca := b.Clone()
+	ca.Config["caBundle"] = "-----BEGIN CERTIFICATE-----"
+	if _, err := ParseConfig(ca.Config); !errors.Is(err, ErrGitCA) {
+		t.Fatalf("private CA: %v", err)
 	}
 	bad := b.Clone()
 	bad.Config["workspace"] = "fleet-local"

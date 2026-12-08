@@ -26,6 +26,9 @@ var (
 	ErrController = errors.New("argocd: controller operation could not be confirmed")
 	ErrHub        = errors.New("argocd: the organization has no READY hub for this binding")
 	ErrSpoke      = errors.New("argocd: the target cluster is not a READY spoke")
+	// ErrGitCA: a private Git CA would have to be written into the hub's
+	// shared argocd-tls-certs-cm, which this provider does not own yet.
+	ErrGitCA = errors.New("argocd: a private Git CA bundle is not supported yet")
 )
 
 var (
@@ -33,7 +36,7 @@ var (
 	gitRef  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$`)
 	allowed = map[string]bool{"gitConnectionKey": true, "repositoryURL": true, "branch": true, "root": true,
 		"repositoryOwner": true, "repositoryAPI": true, "repositoryHost": true, "repositoryPrefix": true,
-		"applicationID": true, "environmentKey": true, "applicationRepoName": true}
+		"applicationID": true, "environmentKey": true, "applicationRepoName": true, "caBundle": true}
 )
 
 // Config is nonsecret publication topology only. The hub comes from the
@@ -49,6 +52,9 @@ func ParseConfig(raw map[string]string) (Config, error) {
 		if !allowed[k] {
 			return Config{}, ErrConfig
 		}
+	}
+	if strings.TrimSpace(raw["caBundle"]) != "" {
+		return Config{}, ErrGitCA
 	}
 	c := Config{RepositoryURL: raw["repositoryURL"], Branch: raw["branch"], Root: raw["root"], ApplicationID: raw["applicationID"], EnvironmentKey: raw["environmentKey"]}
 	if (c.ApplicationID == "") != (c.EnvironmentKey == "") || (c.ApplicationID != "" && (!label.MatchString(c.ApplicationID) || (c.EnvironmentKey != "staging" && c.EnvironmentKey != "production"))) {
@@ -90,6 +96,9 @@ func (p *Provider) ValidateConfiguration(b port.BindingVersion) error {
 		return ErrConfig
 	}
 	_, err := ParseConfig(b.Config)
+	if errors.Is(err, ErrGitCA) {
+		return nil // saved, then Verify reports GIT_CA_UNSUPPORTED
+	}
 	return err
 }
 
