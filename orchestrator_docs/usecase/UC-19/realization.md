@@ -39,9 +39,9 @@ Diagrams: [sequence](sequence.puml) ([PNG](sequence.png)), [VOPC](vopc.puml) ([P
 3. Hub install: render catalog manifest with Harbor references → server-side
    apply (field manager `orchestrator-argocd`) → wait for availability →
    receipt.
-4. Spoke connect: spoke objects through the spoke Connection → cluster Secret
-   through the hub Connection → probe Job on the hub → receipt or rollback of
-   the objects just created.
+4. Spoke connect: spoke objects through the spoke Connection → probe Job on
+   the hub → cluster Secret through the hub Connection → receipt, or rollback of
+   the objects just created. Steps that never ran are reported `SKIPPED`.
 5. Add-ons: AppProject `orchestrator-addons` and one Application per add-on and
    cluster through `ArgoCDObjects`; status from Application sync/health plus
    catalog detection rules on the target cluster.

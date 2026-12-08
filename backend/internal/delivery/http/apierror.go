@@ -108,6 +108,7 @@ const (
 	codeServiceUnavailable        = "SERVICE_UNAVAILABLE"
 	codeDiagnosticScope           = "DIAGNOSTIC_SCOPE_INVALID"
 	codeDiagnosticBusy            = "BUSY"
+	codeClusterBusy               = "CLUSTER_BUSY"
 	codeInternal                  = "INTERNAL_ERROR"
 	// Git render bundles (ADR-021, contract RB-C07).
 	codeRenderSourceInvalid       = "RENDER_SOURCE_INVALID"
@@ -197,6 +198,7 @@ var publicErrors = map[string]publicError{
 	codeServiceUnavailable:              {http.StatusServiceUnavailable, "a required service is not available"},
 	codeDiagnosticScope:                 {http.StatusUnprocessableEntity, "the diagnostic scope is not valid"},
 	codeDiagnosticBusy:                  {http.StatusConflict, "this account already has an active diagnostic run"},
+	codeClusterBusy:                     {http.StatusConflict, "the cluster has another active operation"},
 	codeInternal:                        {http.StatusInternalServerError, "the request failed"},
 	codeRenderSourceInvalid:             {http.StatusBadRequest, "the Git source URL, directory or reference is not valid"},
 	codeTemplateSourceInvalid:           {http.StatusBadRequest, "the render bundle is not valid"},

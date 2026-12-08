@@ -84,7 +84,7 @@ and automatic upgrades are deferred; upgrades are explicit Preview → Apply to 
 newer catalog version.
 
 All platform objects carry `orchestrator.io/managed-by=<installation id>` and
-`orchestrator.io/organization-id`. If Argo CD already exists in the cluster it is
+`orchestrator.io/organization=<organization key>`. If Argo CD already exists in the cluster it is
 **detected**, shown with its version and can be **adopted** after Preview and
 confirmation: adoption records identities/UIDs and the ownership label without
 changing workloads; a version different from the catalog is reported and only
@@ -94,11 +94,15 @@ Console is read-only. Argo CD UI exposure and SSO are out of scope.
 ## 4. Registering spokes
 
 For an external spoke the platform, using the spoke Connection, creates in
-`kube-system` the ServiceAccount `argocd-manager`, a ClusterRoleBinding to
-`cluster-admin` and a service-account token Secret (the convention of
-`argocd cluster add`). It then writes, on the hub, an Argo CD cluster Secret
+`kube-system` the ServiceAccount `orchestrator-argocd-manager`, a
+ClusterRoleBinding to `cluster-admin` and a service-account token Secret (the
+convention of `argocd cluster add`, with a platform-owned name so a manually
+created `argocd-manager` is never touched). After the probe below succeeds it
+writes, on the hub, an Argo CD cluster Secret
 (`argocd.argoproj.io/secret-type: cluster`) with the spoke's **Argo CD server
-address**, CA data and bearer token. The token is never returned to the browser.
+address**, CA data and bearer token, so Argo CD never sees an unverified
+cluster. The token is never returned to the browser. A spoke whose Connection is
+the hub's own uses the built-in in-cluster destination and creates no objects.
 
 The Argo CD server address is declared per spoke because the hub's network view
 differs from Orchestrator's (the UC-04 endpoint may be a forwarded address). It
@@ -107,8 +111,9 @@ when:
 
 - the address is absent from the API server certificate SANs;
 - the hub cannot reach it — checked by a short-lived probe Job on the hub, using
-  a catalog-pinned probe image from Harbor, that performs the TLS handshake and
-  `GET /version` with the issued token; or
+  a catalog-pinned probe image from Harbor (curl, run as a numeric non-root
+  user), that verifies TLS against the spoke CA and reads the `kube-system`
+  namespace with the issued token; or
 - it resolves to a different cluster than the spoke Connection (cluster
   identity compared by `kube-system` namespace UID).
 

@@ -37,7 +37,7 @@ effects. Concurrent operations on the same cluster return 409 `CLUSTER_BUSY`.
 | Add-ons | `GET /api/v1/driver-accounts/{key}/addons` | — | `{catalogVersion, addons: [{key, name, catalogVersion, installedVersion, status, owner, reasonCode}]}` |
 | Add-on preview | `POST /api/v1/driver-accounts/{key}/addons/{addon}/preview` | `{action: INSTALL\|UPGRADE\|ADOPT\|REMOVE}` | `{status, token?, changes[], blockers[]}` |
 | Add-on apply | `POST /api/v1/driver-accounts/{key}/addons/{addon}/apply` | `{token}` | `202 {operationId}` |
-| Operation | `GET /api/v1/cluster-operations/{id}` | — | `{id, kind, status, steps[{key, status, startedAt, finishedAt, reasonCode}], reasonCode}` |
+| Operation | `GET /api/v1/cluster-operations/{id}` | — | `{id, kind, status, steps[{key, status, startedAt, finishedAt, reasonCode}], reasonCode}`; step status `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED` or `SKIPPED` |
 | Registry settings | `GET` / `PUT /api/v1/platform/registry` | `{host, project, caBundle?, robotUsername?, robotPassword?, version}` | `{host, project, caConfigured, robotConfigured, version}` |
 | Mirror list | `GET /api/v1/platform/registry/mirror-list` | — | `{catalogVersion, artifacts: [{kind: IMAGE\|CHART\|OCI, upstream, digest, internal}]}` |
 
@@ -68,7 +68,7 @@ Operation status: `RUNNING`, `SUCCEEDED`, `FAILED`, `OUTCOME_UNKNOWN`.
 ## Argo CD objects
 
 All carry `orchestrator.io/managed-by=<installation id>` and
-`orchestrator.io/organization-id`.
+`orchestrator.io/organization=<organization key>`.
 
 | Object | Location | Name |
 |---|---|---|
@@ -76,7 +76,8 @@ All carry `orchestrator.io/managed-by=<installation id>` and
 | Image pull Secret | hub `argocd`, add-on namespaces | `orchestrator-harbor-pull` |
 | Harbor OCI repository Secret | hub `argocd` | `orchestrator-harbor` |
 | Git repository Secret | hub `argocd` | `orch-repo-<application hash>` |
-| Spoke manager | spoke `kube-system` | `argocd-manager` SA, ClusterRoleBinding, token Secret |
+| Spoke manager | spoke `kube-system` | `orchestrator-argocd-manager` SA and ClusterRoleBinding, token Secret `orchestrator-argocd-manager-token` |
+| Spoke probe | hub `argocd` | Job and credential Secret `orch-probe-<operation hash>`, deleted after the check |
 | Cluster Secret | hub `argocd` | `orch-cluster-<account key hash>` |
 | Add-on AppProject | hub `argocd` | `orchestrator-addons` |
 | Add-on Application | hub `argocd` | `orch-addon-<addon>-<account key hash>` |

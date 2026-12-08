@@ -35,6 +35,7 @@ const messageTable = {
   PROMOTION_BLOCKED: t('promotion.blocked'),
   STALE_PREVIEW: t('shared.errors.thePreviewIsStalePreview'),
   ENVIRONMENT_BUSY: t('shared.errors.theEnvironmentIsBusyWith'),
+  CLUSTER_BUSY: t('shared.errors.clusterBusy'),
   CONNECTION_UNAVAILABLE: t('shared.errors.theConnectionIsInvalidOr'),
   COMMIT_UNCERTAIN: t('shared.errors.theServerCouldNotConfirm'),
   ACCOUNT_TARGET_MISMATCH: t('shared.errors.theNewCredentialDoesNot'),

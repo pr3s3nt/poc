@@ -6,10 +6,14 @@ import { PlatformSettingsPage } from './PlatformSettingsPage';
 const saved = { url: 'https://git.example.com/platform', username: 'reader', authenticated: true, caPem: '', tokenConfigured: true, version: 1 };
 function response(status: number, value: unknown) { return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }); }
 afterEach(() => vi.unstubAllGlobals());
+// The internal registry section has its own tests; here it is unavailable.
+function gitOnly(handler: (input: unknown, init?: RequestInit) => Promise<Response>) {
+  return vi.fn(async (input: unknown, init?: RequestInit) => String(input).includes('/platform/registry') ? response(503, { code: 'SERVICE_UNAVAILABLE' }) : handler(input, init));
+}
 
 it('keeps the stored token blank and sends versioned updates', async () => {
   let submitted: Record<string, unknown> = {};
-  vi.stubGlobal('fetch', vi.fn(async (_input: unknown, init?: RequestInit) => {
+  vi.stubGlobal('fetch', gitOnly(async (_input: unknown, init?: RequestInit) => {
     if (init?.method === 'PUT') {
       submitted = JSON.parse(String(init.body)) as Record<string, unknown>;
       return response(200, { settings: { ...saved, version: 2 } });
@@ -28,7 +32,7 @@ it('keeps the stored token blank and sends versioned updates', async () => {
 });
 
 it('blocks stale writes until settings are reloaded and clears entered token', async () => {
-  vi.stubGlobal('fetch', vi.fn(async (_input: unknown, init?: RequestInit) => init?.method === 'PUT' ? response(409, { code: 'STALE_VERSION' }) : response(200, { settings: saved })));
+  vi.stubGlobal('fetch', gitOnly(async (_input: unknown, init?: RequestInit) => init?.method === 'PUT' ? response(409, { code: 'STALE_VERSION' }) : response(200, { settings: saved })));
   const user = userEvent.setup(); render(<PlatformSettingsPage />);
   const token = await screen.findByLabelText('Token');
   await user.type(token, 'new-token');
@@ -42,7 +46,7 @@ it('blocks stale writes until settings are reloaded and clears entered token', a
 
 it('tests a draft without saving and invalidates its result on edit', async () => {
   const methods: string[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (_input: unknown, init?: RequestInit) => {
+  vi.stubGlobal('fetch', gitOnly(async (_input: unknown, init?: RequestInit) => {
     methods.push(init?.method ?? 'GET');
     return response(200, init?.method === 'POST' ? { reachable: true } : { settings: saved });
   }));

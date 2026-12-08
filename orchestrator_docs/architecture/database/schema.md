@@ -1168,22 +1168,24 @@ references, default DIRECT, immutable revisions, original credential pins,
 publication deduplication, observer fencing and restart checkpoint integrity.
 Only fresh baseline setup changes; retained installations are never reset here.
 
-## Argo CD hub-and-spoke — ADR-044 (required design)
+## Argo CD hub-and-spoke — ADR-044 (schema version 13)
 
 Designed for [ADR-044](../decisions/ADR-044-argocd-hub-and-spoke.md) and
-[UC-19](../../usecase/UC-19/specification.md); added by the next versioned
-migration (version 013) under ADR-027 with a frozen reference and upgrade test.
+[UC-19](../../usecase/UC-19/specification.md); added by versioned migration
+`013-argocd-cluster-setup.sql` under ADR-027 with a frozen reference and upgrade
+test. [ERD](cluster-setup-erd.puml) ([PNG](cluster-setup-erd.png)) extends the
+existing ERD.
 All tables are Organization-scoped with composite references; no cascade from
 Connections, so receipts outlive role removal for audit. Secrets never enter
 these tables; only opaque private credential references.
 
 | Table | Fields and constraints |
 |---|---|
-| `platform_registry_settings` | organization_id PK/FK organizations; host text, project text, ca_pem text nullable, robot_username text nullable, robot_credential_ref text nullable (opaque), version bigint >= 1 CAS, updated_at, updated_by. One row per Organization. |
-| `argocd_hubs` | organization_id PK/FK; connection_id FK connections (KUBERNETES), connection_version bigint; status NONE/INSTALLING/READY/FAILED/OUTCOME_UNKNOWN/REMOVING; ownership INSTALLED/ADOPTED; catalog_version text; installed_version text; receipt jsonb (namespace UID, object identities/UIDs, field manager, digest); reason_code text nullable; version bigint CAS; created_at/updated_at. At most one row per Organization. |
-| `argocd_spokes` | id PK; organization_id FK; connection_id FK UNIQUE(organization_id, connection_id); in_cluster boolean; address text nullable (NULL iff in_cluster); cluster_uid text (kube-system UID); status CONNECTING/READY/REJECTED/DISCONNECTING; receipt jsonb (spoke SA/binding/token Secret UIDs, hub cluster Secret UID); reason_code; checked_at nullable; version bigint CAS; created_at/updated_at. |
-| `cluster_addons` | id PK; organization_id FK; connection_id FK; addon_key text; UNIQUE(organization_id, connection_id, addon_key); catalog_version text; installed_version text nullable; ownership PLATFORM/ADOPTED; status INSTALLING/READY/DRIFT/FAILED/REMOVING; application_uid text nullable; receipt jsonb; reason_code; version bigint CAS; created_at/updated_at. Rows exist only for platform-managed or adopted add-ons; EXTERNAL/FOREIGN/NOT_INSTALLED are computed. |
-| `cluster_operations` | id PK; organization_id FK; connection_id FK; kind HUB_INSTALL/HUB_ADOPT/HUB_UPGRADE/HUB_REMOVE/SPOKE_CONNECT/SPOKE_DISCONNECT/ADDON_INSTALL/ADDON_UPGRADE/ADDON_ADOPT/ADDON_REMOVE; request_id uuid, request_digest text; status RUNNING/SUCCEEDED/FAILED/OUTCOME_UNKNOWN; owner text, fence bigint, lease_until; checkpoints jsonb; steps jsonb safe; reason_code; created_at/updated_at/finished_at. Partial unique: one RUNNING/OUTCOME_UNKNOWN per (organization_id, connection_id). UNIQUE(organization_id, request_id). |
+| `platform_registry_settings` | organization_id PK/FK organizations (cascade delete); host text non-empty, project text non-empty, ca_pem text default '', robot_username text default '', robot_credential_ref text default '' (opaque; empty iff robot_username empty), version bigint >= 1 CAS, updated_at, updated_by. One row per Organization. |
+| `argocd_hubs` | organization_id PK/FK; (connection_id, organization_id) FK connections; connection_version bigint >= 1; status INSTALLING/READY/FAILED/OUTCOME_UNKNOWN/REMOVING (no row = no hub); ownership INSTALLED/ADOPTED; catalog_version text; installed_version text default ''; receipt jsonb object (object identities/UIDs in apply order); reason_code text default ''; version bigint CAS; created_at/updated_at. At most one row per Organization. |
+| `argocd_spokes` | id PK; organization_id FK; (connection_id, organization_id) FK connections; UNIQUE(organization_id, connection_id); in_cluster boolean; address text default '' (empty iff in_cluster); cluster_uid text (kube-system UID); status CONNECTING/READY/REJECTED/OUTCOME_UNKNOWN/DISCONNECTING; receipt jsonb object (spoke ServiceAccount/binding/token Secret UIDs, hub cluster Secret UID); reason_code default ''; checked_at nullable; version bigint CAS; created_at/updated_at. |
+| `cluster_addons` | id PK; organization_id FK; (connection_id, organization_id) FK connections; addon_key text; UNIQUE(organization_id, connection_id, addon_key); catalog_version text; installed_version text default ''; ownership PLATFORM/ADOPTED; status INSTALLING/READY/DRIFT/FAILED/OUTCOME_UNKNOWN/REMOVING; application_uid text default ''; receipt jsonb object; reason_code default ''; version bigint CAS; created_at/updated_at. Rows exist only for platform-managed or adopted add-ons; EXTERNAL/FOREIGN/NOT_INSTALLED are computed. |
+| `cluster_operations` | id PK; organization_id FK; (connection_id, organization_id) FK connections; kind HUB_INSTALL/HUB_ADOPT/HUB_UPGRADE/HUB_REMOVE/SPOKE_CONNECT/SPOKE_DISCONNECT/ADDON_INSTALL/ADDON_UPGRADE/ADDON_ADOPT/ADDON_REMOVE; subject text (add-on key or account); request_digest text (digest of the confirmed Preview token); actor text; status RUNNING/SUCCEEDED/FAILED/OUTCOME_UNKNOWN; owner text, fence bigint >= 1, lease_until; steps jsonb array of safe `{key,status PENDING/RUNNING/SUCCEEDED/FAILED/SKIPPED,startedAt,finishedAt,reasonCode}`; checkpoint jsonb object; reason_code default ''; created_at/updated_at/finished_at. UNIQUE(organization_id, request_digest): replaying a token returns the same operation. Partial unique index: one RUNNING per (organization_id, connection_id); an expired lease becomes OUTCOME_UNKNOWN (reason LEASE_EXPIRED) and the held state stays on the hub/spoke/add-on row. |
 
 `delivery_bindings.provider_kind` accepts `argocd` (registry identifier, no SQL
 enum change). Preview tokens for UC-19 are stateless signed envelopes and are

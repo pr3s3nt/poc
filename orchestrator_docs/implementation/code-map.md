@@ -186,6 +186,7 @@ Canonical behavior: [UC-04 DIAG-01..14](../usecase/UC-04/specification.md#accoun
 
 | Design concern | Implementation entry point |
 |---|---|
+| ADR-044 / UC-19 Argo CD hub, spokes and internal registry (issue #74) | `backend/internal/application/clustersetup/` (catalog, manifest render, Preview tokens, fenced operations, hub/spoke/registry), `ports/persistence/clustersetup.go`, `adapters/postgres/clustersetup.go` + migration 013, `adapters/kubernetes/clustersetup.go`, `adapters/harbor/reader.go`, `delivery/http/argocd.go`, `bootstrap/bootstrap.go`; Console `frontend/src/features/platform/argocd/` |
 | Real new-user native telemetry acceptance | `backend/test/integration/observability-kind.sh`, `frontend/test/e2e/observability-kind.mjs`, `backend/examples/observability-app/`; [48-check evidence](../verification/2026-10-25-native-observability-live.md) |
 | ADR-023 / UC-09 TEL native collection and history | `backend/internal/domain/telemetry/`, `ports/observability/`, `ports/persistence/telemetry.go`, `adapters/{kubernetes,store,postgres}/telemetry.go`, `application/observability/`, `delivery/http/observability.go`, `bootstrap/bootstrap.go`; [handoff](native-observability.md) |
 | Approved application telemetry UI | `frontend/src/features/observability/`, ApplicationHomePage, App/routes, existing AppShell, `frontend/test/e2e/observability.mjs`; [verification](../verification/2026-10-25-native-observability.md) |

@@ -25,6 +25,7 @@ import (
 	"orchestrator/internal/adapters/configmemory"
 	"orchestrator/internal/adapters/credentialmemory"
 	"orchestrator/internal/adapters/fake"
+	"orchestrator/internal/adapters/harbor"
 	k8s "orchestrator/internal/adapters/kubernetes"
 	pgstore "orchestrator/internal/adapters/postgres"
 	"orchestrator/internal/adapters/secrets"
@@ -37,6 +38,7 @@ import (
 	"orchestrator/internal/application/appdeletion"
 	appcreate "orchestrator/internal/application/application"
 	"orchestrator/internal/application/authentication"
+	"orchestrator/internal/application/clustersetup"
 	appconfig "orchestrator/internal/application/configuration"
 	"orchestrator/internal/application/connection"
 	appsvc "orchestrator/internal/application/deployment"
@@ -684,6 +686,7 @@ func build(ctx context.Context, opts Options, closers *[]func()) (*App, error) {
 		}()
 		*closers = append(*closers, func() { workerCancel(); <-done })
 	}
+	clusterSetup := buildClusterSetup(ctx, opts, st, kubeconfigSource, connectionCredentials, closers)
 	server := deliveryhttp.NewServer(deliveryhttp.Config{
 		Setup:                 setupService,
 		CatalogReleases:       catalogReleases,
@@ -692,6 +695,7 @@ func build(ctx context.Context, opts Options, closers *[]func()) (*App, error) {
 		Delivery:              deliveryBindings,
 		Observability:         telemetryService,
 		Diagnostics:           diagnostics,
+		ClusterSetup:          clusterSetup,
 		TemplateSources:       bundles,
 		RenderRegistry:        renderPort,
 		Deployments:           deployments,
@@ -1014,4 +1018,17 @@ func buildDiagnostics(opts Options, st persistence.Store, creds credentials.Stor
 		svc.Close()
 	})
 	return svc, nil
+}
+
+// buildClusterSetup wires UC-19 (ADR-044) when the durable PostgreSQL store
+// and real Kubernetes adapters are configured; otherwise the routes answer 503.
+func buildClusterSetup(ctx context.Context, opts Options, st persistence.Store, source execution.KubeconfigSource, creds credentials.Store, closers *[]func()) *clustersetup.Service {
+	pg, ok := st.(*pgstore.Store)
+	if !ok || (opts.Adapters != AdapterKubernetes && opts.Adapters != AdapterAWS) {
+		return nil
+	}
+	cluster := &k8s.ClusterSetup{KubectlPath: opts.KubectlPath, Credentials: source, Connections: st}
+	svc := clustersetup.New(pg, st, creds, cluster, &harbor.Reader{}, clustersetup.Config{Installation: pg.Identity().Installation})
+	*closers = append(*closers, svc.Start(ctx))
+	return svc
 }

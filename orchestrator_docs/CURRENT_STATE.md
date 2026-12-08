@@ -7,13 +7,18 @@ last_reviewed: 2026-11-18
 
 # Current project state
 
-## Argo CD hub-and-spoke — issue #74 (designed, not implemented)
+## Argo CD hub-and-spoke — issue #74 (in progress on `features/argocd`)
 
 [ADR-044](architecture/decisions/ADR-044-argocd-hub-and-spoke.md) and
 [UC-19](usecase/UC-19/README.md) define Argo CD installed by the platform on a hub,
 spokes, cluster add-ons and the `argocd` delivery provider for an air-gapped
-Harbor/GitHub Enterprise environment. Work is on `features/argocd`; nothing of it
-is implemented or deployed yet. Fleet remains the only delivery provider in use.
+Harbor/GitHub Enterprise environment. Implemented on the branch (not merged or
+deployed): schema version 13, the internal registry settings and mirror list,
+hub install/adopt/upgrade/remove of pinned Argo CD v3.6.4 from Harbor, spoke
+connect/disconnect with a hub probe, and the Console Argo CD section, **Vai trò
+CD** column and **Registry nội bộ** settings. Not yet implemented: the add-on
+catalog, the mirror command and the `argocd` delivery provider. Fleet remains
+the only delivery provider in use.
 
 ## Console Documentation — issue #93
 
