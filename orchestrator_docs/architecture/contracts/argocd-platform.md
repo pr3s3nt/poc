@@ -107,5 +107,29 @@ with capabilities `exactRevision`, `driftDetection`, `selfHeal`, `phasedDelivery
 `retainOnWithdraw`, `guardedPrune`; `ownershipTransfer=false`. Binding
 configuration holds only the Git Connection; the hub comes from the
 Organization and the destination from the existing-cluster Definition's
-Connection, which must be a READY spoke (otherwise Preview `BLOCKED`,
-`HUB_NOT_READY` or `SPOKE_NOT_READY`).
+Connection, which must be a READY spoke.
+
+Preview and deploy (UC-05) of an Environment whose desired binding is `argocd`
+fail with HTTP 422 before any change:
+
+| Code | Params | When |
+|---|---|---|
+| `ARGOCD_TARGET_UNAVAILABLE` | `reason=HUB_NOT_READY` | The Organization has no READY hub |
+| `ARGOCD_TARGET_UNAVAILABLE` | `reason=SPOKE_NOT_READY`, `cluster` | The workload's cluster account is not a READY spoke |
+| `ADDONS_REQUIRED` | `reason`, `cluster`, `addons` (comma list) | The existing-cluster Definition's `requiredAddons` are not all READY on that cluster (any provider) |
+
+`requiredAddons` is a list of distinct catalog add-on keys in
+`driverInputs.values` of an existing-cluster Definition; other drivers reject it.
+
+Binding verification reasons: `HUB_NOT_READY` (no READY hub or the management
+account is not the hub), `GIT_ACCESS_FAILED`, `GIT_CA_UNSUPPORTED` (platform Git
+with a private CA, not supported by this provider yet).
+
+Hub objects per binding and Environment, all in namespace `argocd` and
+labelled with the Organization:
+
+| Object | Name | Removed |
+|---|---|---|
+| Repository Secret (reader credential) | `orch-repo-<hash(org, repository)>` | When no Application reads the repository |
+| AppProject (only that repository, spoke and namespace) | `orch-env-<hash(environment)>` | When no Application uses it |
+| Application (no resources finalizer, `prune=false`) | `orch-<24 hex>` per delivery unit | On withdrawal, by UID |

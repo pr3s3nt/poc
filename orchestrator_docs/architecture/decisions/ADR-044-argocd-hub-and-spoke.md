@@ -134,7 +134,7 @@ at the pinned version. Status per cluster and add-on is one of: not installed,
 platform-managed, installed externally, version drift, failed, or managed by
 another Console. Install, upgrade, adopt and remove are Preview → Apply;
 removal is refused while the in-use probe finds dependent objects (for example a
-CloudNativePG `Cluster`). A Resource Definition may declare `requiredAddons`;
+CloudNativePG `Cluster`). An existing-cluster Resource Definition may declare `requiredAddons`;
 Preview reports BLOCKED with the missing add-on names when the target spoke
 lacks a READY add-on.
 
@@ -199,6 +199,28 @@ to disappear before UID-guarded cleanup. Objects are tracked by Argo CD
 annotation tracking; the release identity used by ADR-042 sweep is the
 Application name.
 
+Implementation decisions (2026-12-08):
+
+- The repository Secret (`orch-repo-<hash>`, platform reader credential), the
+  AppProject `orch-env-<hash>` and the Application `orch-<hash>` are applied
+  on the hub with server-side apply. The Application carries no resources
+  finalizer, so deleting it never deletes workload objects.
+- Readiness uses the live objects on the spoke: each inventory object must
+  carry the revision annotation and its own status must show a finished
+  rollout (a Deployment with old Pods is still progressing). Argo CD 3 may not
+  persist per-resource health, so a missing value never counts as healthy.
+  Objects Argo CD lists as `requiresPruning` are ignored: the platform removes
+  them after the new revision is ready.
+- Withdrawal deletes the Application by UID, then the AppProject once no
+  Application uses it and the repository Secret once no Application reads
+  that repository, each only with the platform's labels and by UID.
+- A private Git CA is not supported yet: it would have to be written into the
+  hub's shared `argocd-tls-certs-cm`. Such a binding verifies as
+  `GIT_CA_UNSUPPORTED`.
+- `requiredAddons` is declared in `driverInputs.values` of an existing-cluster
+  Definition. Preview reads the recorded add-on status of the placement's
+  account and fails with `ADDONS_REQUIRED` naming the cluster and add-ons.
+
 CD configuration with provider Argo CD needs only the Organization's READY hub
 and a Git Connection; target clusters come from Definitions. When a hub is
 READY the CD configuration form preselects Argo CD. Existing Fleet bindings,
@@ -220,7 +242,7 @@ unknown outcomes are observed before retry. Schema changes follow
 - Production isolation relies on AppProject scope and platform checks; spoke
   credentials are cluster-admin by user decision.
 - Two delivery providers are maintained; conformance tests run against both.
-- kind acceptance uses the control-plane container DNS name (for example
-  `poc112-prd-control-plane:6443`) as the spoke address. It is in the API server
-  certificate SANs, while the certificate's IP SAN is the address at creation
-  time and becomes wrong after Docker reassigns container IPs.
+- kind acceptance uses the spoke control-plane container IP on the `kind`
+  network as the spoke address: Pods on the hub cannot resolve Docker container
+  names. The IP is in the API server certificate SANs only while Docker keeps
+  it; after a reassignment the spoke must be reconnected.

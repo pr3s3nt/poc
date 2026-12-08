@@ -13,3 +13,13 @@ describe('ADDONS_REQUIRED', () => {
     expect(safeParams({ reason: 'ADDONS_REQUIRED', cluster: 'poc112-prd', addons: '<script>' })?.addons).toBeUndefined();
   });
 });
+
+describe('ARGOCD_TARGET_UNAVAILABLE', () => {
+  it('names a spoke that is not connected', () => {
+    const params = safeParams({ reason: 'SPOKE_NOT_READY', cluster: 'poc112-prd' });
+    expect(messageFor(422, 'ARGOCD_TARGET_UNAVAILABLE', params)).toContain('poc112-prd');
+  });
+  it('explains an unready hub', () => {
+    expect(messageFor(422, 'ARGOCD_TARGET_UNAVAILABLE', safeParams({ reason: 'HUB_NOT_READY' }))).toMatch(/hub/i);
+  });
+});

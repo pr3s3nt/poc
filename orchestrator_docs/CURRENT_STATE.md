@@ -19,8 +19,13 @@ connect/disconnect with a hub probe, and the Console Argo CD section, **Vai trò
 CD** column and **Registry nội bộ** settings, the pinned add-on catalog
 (Gateway API, Traefik, Vault Secrets Operator, CloudNativePG, metrics-server)
 delivered as hub Argo CD Applications from Harbor OCI with the **Thành phần cụm**
-tab, and the `mirror-catalog` command. Not yet implemented: the `argocd`
-delivery provider. Fleet remains the only delivery provider in use.
+tab, the `mirror-catalog` command, the `argocd` delivery provider (one hub
+Application per delivery unit pinned to the published commit, guarded prune
+and UID-checked withdrawal) and Preview blocking on an existing-cluster
+Definition's `requiredAddons`. A real Staging deploy, Production promotion,
+update, workload removal and Application deletion passed on the test clusters.
+A private Git CA is not supported by the `argocd` provider yet. Fleet stays
+available for existing applications.
 
 ## Console Documentation — issue #93
 

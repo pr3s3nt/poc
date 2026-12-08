@@ -21,6 +21,28 @@ type PreviewPin struct {
 	BaselineDigest     string `json:"baselineDigest,omitempty"`
 }
 
+// SelectedProvider returns the provider kind of the Environment's desired CD
+// binding, or "" for Direct delivery.
+func SelectedProvider(ctx context.Context, st persistence.Store, orgKey string, env environment.Environment) (string, error) {
+	selection := env.DesiredDelivery.Effective()
+	if selection.Mode != domain.CD {
+		return "", nil
+	}
+	repo, ok := st.(persistence.DeliveryBindingRepository)
+	if !ok {
+		return "", ErrUnavailable
+	}
+	org, err := st.GetOrganization(ctx, orgKey)
+	if err != nil {
+		return "", err
+	}
+	b, err := repo.GetDeliveryBinding(ctx, org.ID, selection.BindingID, selection.BindingVersion)
+	if err != nil {
+		return "", err
+	}
+	return b.ProviderKind, nil
+}
+
 func PinForPreview(ctx context.Context, st persistence.Store, orgKey string, env environment.Environment) (PreviewPin, error) {
 	selection := env.DesiredDelivery.Effective()
 	var pin PreviewPin

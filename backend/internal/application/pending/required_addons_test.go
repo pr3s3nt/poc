@@ -60,3 +60,32 @@ func TestRequiredAddonsSyntax(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+type argoStore struct {
+	addonStore
+	hub    persistence.ArgoHub
+	spokes []persistence.ArgoSpoke
+}
+
+func (s argoStore) GetArgoHub(context.Context, string) (persistence.ArgoHub, error) { return s.hub, nil }
+func (s argoStore) ListArgoSpokes(context.Context, string) ([]persistence.ArgoSpoke, error) {
+	return s.spokes, nil
+}
+
+func TestPreviewBlocksArgoTargetThatIsNotReady(t *testing.T) {
+	placement := planning.Placement{Source: planning.PlacementWorkloadReference, Provider: planning.ClusterExisting, Account: "prd"}
+	st := argoStore{hub: persistence.ArgoHub{ConnectionKey: "stg", Status: "INSTALLING"}, spokes: []persistence.ArgoSpoke{{ConnectionKey: "prd", Status: "READY"}}}
+	var blocked *ArgoTargetUnavailable
+	if err := checkArgoTarget(context.Background(), st, "acme", placement); !errors.As(err, &blocked) || blocked.Reason != "HUB_NOT_READY" {
+		t.Fatalf("hub: %v", err)
+	}
+	st.hub.Status = "READY"
+	st.spokes[0].Status = "FAILED"
+	if err := checkArgoTarget(context.Background(), st, "acme", placement); !errors.As(err, &blocked) || blocked.Reason != "SPOKE_NOT_READY" || blocked.Cluster != "prd" {
+		t.Fatalf("spoke: %v", err)
+	}
+	st.spokes[0].Status = "READY"
+	if err := checkArgoTarget(context.Background(), st, "acme", placement); err != nil {
+		t.Fatal(err)
+	}
+}

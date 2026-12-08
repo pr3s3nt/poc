@@ -3682,6 +3682,8 @@
   "promotion.reason.FLEET_TARGET_MISMATCH": "Đích workload và đích Fleet không khớp.",
   "promotion.addonsRequired": "Cụm {cluster} chưa có add-on bắt buộc ở trạng thái Sẵn sàng: {addons}. Cài trong Tài khoản hạ tầng › Thành phần cụm rồi xem trước lại.",
   "promotion.reason.ADDONS_REQUIRED": "Cụm đích thiếu add-on bắt buộc.",
+  "promotion.argoTarget.HUB_NOT_READY": "Argo CD hub chưa sẵn sàng. Kiểm tra mục Argo CD trong Tài khoản hạ tầng rồi xem trước lại.",
+  "promotion.argoTarget.SPOKE_NOT_READY": "Cụm {cluster} chưa kết nối với Argo CD hub. Kết nối cụm trong Tài khoản hạ tầng rồi xem trước lại.",
   "cd.fields.targetCluster": "Cluster đã đăng ký",
   "cd.fields.targetClusterUID": "Định danh cluster đã xác minh",
   "cd.fields.repositoryURL": "Git repository HTTPS",

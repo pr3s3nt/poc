@@ -115,8 +115,10 @@ cụm (add-on)**. Quyết định thiết kế ở
   quản lý sau Preview và xác nhận.
 - **BR-06:** Không tự động nâng cấp; nâng cấp là thao tác riêng tới phiên bản
   catalog mới hơn.
-- **BR-07:** Resource Definition khai báo `requiredAddons`; Preview deploy (UC-05)
-  báo `BLOCKED` khi cụm đích thiếu add-on `READY`.
+- **BR-07:** Resource Definition loại existing-cluster khai báo `requiredAddons`;
+  Preview deploy (UC-05) bị chặn (`ADDONS_REQUIRED`) khi cụm đích thiếu add-on
+  `READY`. Với cấu hình CD Argo CD, Preview cũng bị chặn khi hub hoặc spoke
+  chưa `READY` (`ARGOCD_TARGET_UNAVAILABLE`).
 
 ## Giao diện
 
