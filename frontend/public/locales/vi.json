@@ -4469,6 +4469,7 @@
   "promotion.newResources": "Tạo tài nguyên",
   "promotion.unreferenced": "Ngừng tham chiếu tài nguyên",
   "promotion.details": "Chi tiết triển khai",
+  "promotion.upToDate": "Production đã chạy bản Staging này. Không có thay đổi để triển khai.",
   "promotion.back": "Quay lại",
   "promotion.open": "Đưa lên Production",
   "promotion.preview": "Xem trước Production",

@@ -106,6 +106,28 @@ type Review struct {
 	Batches   [][]string      `json:"batches"`
 	Artifacts []Artifact      `json:"artifacts"`
 }
+
+// MarshalJSON keeps the contract's list fields as arrays. A Preview without a
+// plan, such as a promotion of the release Production already runs, carries the
+// zero Review and must not send null lists to clients.
+func (r Review) MarshalJSON() ([]byte, error) {
+	type plain Review
+	out := plain(r)
+	if out.Nodes == nil {
+		out.Nodes = []Node{}
+	}
+	if out.Edges == nil {
+		out.Edges = []planning.Edge{}
+	}
+	if out.Batches == nil {
+		out.Batches = [][]string{}
+	}
+	if out.Artifacts == nil {
+		out.Artifacts = []Artifact{}
+	}
+	return json.Marshal(out)
+}
+
 type SourceReader interface {
 	ReadPinned(context.Context, tfmodule.SourceRef) (map[string][]byte, error)
 }

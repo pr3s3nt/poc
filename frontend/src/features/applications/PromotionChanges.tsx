@@ -19,8 +19,10 @@ function replicas(side: ReviewSide) {
 }
 
 export function PromotionChanges({ preview }: { preview: PendingPreview }) {
+  // Production already runs the selected release: the server sends no plan.
+  if (!preview.changes.length) return <p role="status">{t('promotion.upToDate')}</p>;
   return <>
-    {preview.changes.length ? <div style={{ overflowX: 'auto' }}><table className="plain-table">
+    <div style={{ overflowX: 'auto' }}><table className="plain-table">
       <thead><tr><th>Workload</th><th>{t('promotion.currentImage')}</th><th>{t('promotion.nextImage')}</th></tr></thead>
       <tbody>{preview.changes.flatMap(change => {
         const images = change.promotionImages ?? [];
@@ -34,12 +36,12 @@ export function PromotionChanges({ preview }: { preview: PendingPreview }) {
             <td colSpan={2}>{t('promotion.configChange')}</td>}
         </tr>);
       })}</tbody>
-    </table></div> : <p>{t('applications.applicationHome.noWorkloadChangesToDeploy')}</p>}
+    </table></div>
     {preview.changes.map(change => <div key={change.workloadId}>
       {change.resources.new.length > 0 && <p>{t('promotion.newResources')} · {change.resources.new.join(', ')}</p>}
       {change.resources.unreferenced.length > 0 && <p>{t('promotion.unreferenced')} · {change.resources.unreferenced.join(', ')}</p>}
     </div>)}
-    {preview.review?.artifacts.map(artifact => {
+    {(preview.review?.artifacts ?? []).map(artifact => {
       if (artifact.kind !== 'kubernetes-manifest' || !/^(Deployment|StatefulSet)\//.test(artifact.path)) return null;
       const before = replicas(artifact.before), after = replicas(artifact.after);
       return before !== undefined && after !== undefined && before !== after ?

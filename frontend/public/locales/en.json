@@ -4469,6 +4469,7 @@
   "promotion.newResources": "Create resources",
   "promotion.unreferenced": "Resources no longer referenced",
   "promotion.details": "Deployment details",
+  "promotion.upToDate": "Production already runs this Staging release. There is nothing to deploy.",
   "promotion.back": "Back",
   "promotion.open": "Promote to Production",
   "promotion.preview": "Production preview",
