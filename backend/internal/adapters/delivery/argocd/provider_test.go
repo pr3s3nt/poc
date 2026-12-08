@@ -120,15 +120,17 @@ type harness struct {
 func newHarness() *harness {
 	h := &harness{cluster: &fakeCluster{objects: map[string]map[string]any{}}, pub: &fakePublisher{}, spoke: &fakeSpoke{live: map[string]map[string]any{}}}
 	h.p = &Provider{Hub: fakeHub{true, true}, Cluster: h.cluster, Publishers: fakeResolver{h.pub}, Management: fakeManagement{"hub-account"}, Spoke: h.spoke,
-		OrganizationKey:   func(context.Context, string) (string, error) { return "acme", nil },
-		ReaderCredentials: func(context.Context, port.BindingVersion) ([]byte, error) { return []byte(`{"Username":"reader","Password":"pw"}`), nil },
-		Guard:             func(context.Context, port.Intent) error { return nil }}
+		OrganizationKey: func(context.Context, string) (string, error) { return "acme", nil },
+		ReaderCredentials: func(context.Context, port.BindingVersion) ([]byte, error) {
+			return []byte(`{"Username":"reader","Password":"pw"}`), nil
+		},
+		Guard: func(context.Context, port.Intent) error { return nil }}
 	return h
 }
 
 func intent() port.Intent {
 	return port.Intent{ID: "intent", OrganizationKey: "acme", Owner: port.Owner{OperationID: "op", Instance: "worker", Fence: 1},
-		Binding: port.BindingVersion{ID: "binding", Version: 1, OrganizationID: "org", ProviderKind: Kind, Config: map[string]string{"repositoryURL": "https://github.com/acme/app-deploy.git", "branch": "main", "root": "environments/staging", "applicationID": "shop", "environmentKey": "staging"}, Capabilities: Capabilities()},
+		Binding:  port.BindingVersion{ID: "binding", Version: 1, OrganizationID: "org", ProviderKind: Kind, Config: map[string]string{"repositoryURL": "https://github.com/acme/app-deploy.git", "branch": "main", "root": "environments/staging", "applicationID": "shop", "environmentKey": "staging"}, Capabilities: Capabilities()},
 		Revision: domain.Revision{ID: "revision-1", Scope: domain.Scope{OrganizationID: "org", EnvironmentID: "environment", UnitKey: domain.EnvironmentAppUnit}, Phase: domain.Rollout, PayloadDigest: strings.Repeat("a", 64), ArtifactRef: "private", Selection: domain.Selection{Mode: domain.CD, BindingID: "binding", BindingVersion: 1}},
 		Target:   execution.Target{Organization: "acme", Connection: "prd-account", Namespace: "shop-staging", Extra: map[string]string{"application": "shop", "environment": "staging"}}}
 }

@@ -8,10 +8,10 @@ import (
 
 	argocdadapter "orchestrator/internal/adapters/delivery/argocd"
 	fleetadapter "orchestrator/internal/adapters/delivery/fleet"
-	k8s "orchestrator/internal/adapters/kubernetes"
-	"orchestrator/internal/application/clustersetup"
 	gitadapter "orchestrator/internal/adapters/gitpublication"
+	k8s "orchestrator/internal/adapters/kubernetes"
 	githubhost "orchestrator/internal/adapters/repositoryhosting/github"
+	"orchestrator/internal/application/clustersetup"
 	appdelivery "orchestrator/internal/application/delivery"
 	"orchestrator/internal/ports/credentials"
 	port "orchestrator/internal/ports/delivery"
