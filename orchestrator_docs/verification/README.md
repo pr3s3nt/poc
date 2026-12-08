@@ -13,6 +13,7 @@ tạo file mới; không sửa record cũ để thay ngày/kết quả.
 
 | Date | Scope | Record |
 |---|---|---|
+| 2026-12-08 | Issue #74 Argo CD hub/spokes, add-ons and `argocd` delivery on two kind clusters with Harbor and github.com; browser promote; identical backend failures with main | [Argo CD platform](2026-12-08-argocd-platform.md) |
 | 2026-11-25 | Issue #101 retained Console migration, fresh installer lifecycle, GitHub SSO and rollback retention | [Kubernetes deployment consolidation](2026-11-25-kubernetes-only-deployment.md) |
 | 2026-11-21 | Issue #96 Keycloak guide, real Console deploy on kind, Vault/PostgreSQL/admin login and scoped cleanup | [Keycloak deployment guide](2026-11-21-keycloak-guide.md) |
 | 2026-11-19 | Issue #94 database-only purge, real PostgreSQL, shared references and rollback, full kind comparison | [Application database purge](2026-11-19-application-database-purge.md) |

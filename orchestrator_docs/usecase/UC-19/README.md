@@ -23,6 +23,7 @@ implementation in progress on `features/argocd`. Implemented scope is tracked in
 6. [UI screens](ui/screens.md), [states](ui/states.md), [API mapping](ui/api-mapping.md)
 7. [Argo CD platform contract](../../architecture/contracts/argocd-platform.md)
 8. [Harbor mirror runbook](../../operations/harbor-mirror.md)
+9. [Browser scenario](../../../e2e/scenarios/argocd-platform/README.md)
 
 ## Reused design
 

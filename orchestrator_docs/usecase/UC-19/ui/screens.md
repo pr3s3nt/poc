@@ -51,4 +51,5 @@ mirror list download.
 
 The provider choice shows **Argo CD** first and selected when a hub is READY;
 **Fleet** remains available. Argo CD needs only the Git Connection; target
-clusters come from Resource Definitions.
+clusters come from Resource Definitions, so the form preselects the hub account
+and hides **Tìm cấu hình trên cluster** (Fleet topology discovery).
