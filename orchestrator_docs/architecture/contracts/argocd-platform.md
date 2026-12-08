@@ -34,12 +34,12 @@ effects. Concurrent operations on the same cluster return 409 `CLUSTER_BUSY`.
 | Hub apply | `POST /api/v1/driver-accounts/{key}/argocd-hub/apply` | `{token}` | `202 {operationId}` |
 | Spoke preview | `POST /api/v1/driver-accounts/{key}/argocd-spoke/preview` | `{action: CONNECT\|DISCONNECT, address?}` | `{status, token?, checks[], objects[], blockers[]}` |
 | Spoke apply | `POST /api/v1/driver-accounts/{key}/argocd-spoke/apply` | `{token}` | `202 {operationId}` |
-| Add-ons | `GET /api/v1/driver-accounts/{key}/addons` | — | `{catalogVersion, addons: [{key, name, catalogVersion, installedVersion, status, owner, reasonCode}]}` |
-| Add-on preview | `POST /api/v1/driver-accounts/{key}/addons/{addon}/preview` | `{action: INSTALL\|UPGRADE\|ADOPT\|REMOVE}` | `{status, token?, changes[], blockers[]}` |
+| Add-ons | `GET /api/v1/driver-accounts/{key}/addons` | — | `{catalogVersion, spoke, addons: [{key, name, version, catalogVersion, installedVersion?, status, owner: NONE\|SELF\|FOREIGN\|UNMANAGED, requires[], reasonCode?}]}`; `spoke=false` until the account is a READY spoke of a READY hub |
+| Add-on preview | `POST /api/v1/driver-accounts/{key}/addons/{addon}/preview` | `{action: INSTALL\|UPGRADE\|ADOPT\|REMOVE}` | `{status, token?, checks[], objects[], missingArtifacts[], blockers[]}` |
 | Add-on apply | `POST /api/v1/driver-accounts/{key}/addons/{addon}/apply` | `{token}` | `202 {operationId}` |
 | Operation | `GET /api/v1/cluster-operations/{id}` | — | `{id, kind, status, steps[{key, status, startedAt, finishedAt, reasonCode}], reasonCode}`; step status `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED` or `SKIPPED` |
 | Registry settings | `GET` / `PUT /api/v1/platform/registry` | `{host, project, caBundle?, robotUsername?, robotPassword?, version}` | `{host, project, caConfigured, robotConfigured, version}` |
-| Mirror list | `GET /api/v1/platform/registry/mirror-list` | — | `{catalogVersion, artifacts: [{kind: IMAGE\|CHART\|OCI, upstream, digest, internal}]}` |
+| Mirror list | `GET /api/v1/platform/registry/mirror-list` | — | `{catalogVersion, artifacts: [{kind: IMAGE\|CHART\|FILES, upstream, digest, internal, internalTag, source?, sourceSha256?}]}` |
 
 `address` is `host:port` or `https://host:port`; IP literals are accepted only
 if present in the API server certificate SANs. `inCluster=true` when the spoke
@@ -61,9 +61,13 @@ Operation status: `RUNNING`, `SUCCEEDED`, `FAILED`, `OUTCOME_UNKNOWN`.
 | `ADDRESS_UNREACHABLE` | Hub probe could not reach the spoke |
 | `CLUSTER_IDENTITY_MISMATCH` | Address leads to a different cluster |
 | `TARGETS_REMAIN` | Platform Applications still target the cluster |
-| `ADDON_IN_USE` | Dependent objects found by the in-use probe |
+| `ADDON_IN_USE` | Dependent objects found by the in-use probe, or another add-on requires it; `subject` is `<Kind>:<count>` or the add-on key |
+| `ADDON_NOT_INSTALLED` | A required add-on is not READY on the spoke, or the action needs an existing add-on |
+| `ADDON_EXISTS` | Add-on already present; install refused (use adopt) |
+| `NOT_SPOKE` | Add-on action on an account that is not a READY spoke |
+| `SYNC_FAILED` | Add-on Application not Synced/Healthy at the pinned revision before the deadline, or missing |
 | `CLUSTER_BUSY` | Another cluster operation is active |
-| `ROLLOUT_NOT_READY` | Argo CD or add-on not available before the deadline |
+| `ROLLOUT_NOT_READY` | Argo CD not available before the deadline |
 
 ## Argo CD objects
 
@@ -74,15 +78,27 @@ All carry `orchestrator.io/managed-by=<installation id>` and
 |---|---|---|
 | Argo CD installation | hub `argocd` | catalog manifest objects |
 | Image pull Secret | hub `argocd`, add-on namespaces | `orchestrator-harbor-pull` |
-| Harbor OCI repository Secret | hub `argocd` | `orchestrator-harbor` |
+| Harbor chart repository Secret | hub `argocd` | `orchestrator-harbor-charts` (`type: helm`, `enableOCI`, URL `<harbor>/<project>/charts`) |
+| Harbor manifest repository Secret | hub `argocd` | `orchestrator-harbor-<addon>` (`type: oci`, URL `oci://<harbor>/<project>/k8s-manifests/<name>`) |
 | Git repository Secret | hub `argocd` | `orch-repo-<application hash>` |
 | Spoke manager | spoke `kube-system` | `orchestrator-argocd-manager` SA and ClusterRoleBinding, token Secret `orchestrator-argocd-manager-token` |
 | Spoke probe | hub `argocd` | Job and credential Secret `orch-probe-<operation hash>`, deleted after the check |
 | Cluster Secret | hub `argocd` | `orch-cluster-<account key hash>` |
 | Add-on AppProject | hub `argocd` | `orchestrator-addons` |
-| Add-on Application | hub `argocd` | `orch-addon-<addon>-<account key hash>` |
+| Add-on Application | hub `argocd` | `orch-addon-<addon>-<account key hash>`, label `orchestrator.io/addon`, finalizer `resources-finalizer.argocd.argoproj.io` |
 | Workload AppProject | hub `argocd` | `orch-<application hash>-<environment>` |
 | Workload Application | hub `argocd` | `orch-<delivery unit hash>` |
+
+## Add-on operations
+
+| Action | Steps | Effect |
+|---|---|---|
+| `INSTALL` / `UPGRADE` | `prepare`, `application`, `sync`, `record` | Release namespace (only when absent) and pull Secret on the spoke; repository Secret, AppProject and Application on the hub; wait for Synced/Healthy at the pinned revision |
+| `ADOPT` | `label`, `record` | Ownership labels on the detected objects only; no Application until an explicit `UPGRADE` |
+| `REMOVE` | `delete`, `record` | Delete the Application (its finalizer removes the release), then the namespace and pull Secret the platform created; an adopted add-on only loses its labels |
+
+The repository Secrets and AppProject are shared by every add-on and kept in
+the hub receipt; they are removed with the hub.
 
 ## Delivery provider `argocd`
 

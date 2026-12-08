@@ -27,6 +27,9 @@ related: [UC-19-SPEC]
 | Add-on | `READY` | Application Synced/Healthy, workloads ready | Nâng cấp (newer catalog), Gỡ |
 | Add-on | `DRIFT` | Version differs from catalog | Nâng cấp |
 | Add-on | `FAILED` | Sync/health failure with reason | Thử lại, Gỡ |
+| Add-on | `UNKNOWN` | Cluster could not be read | Tải lại |
+
+An adopted add-on is `READY` without an Application; **Nâng cấp** hands it to Argo CD.
 
 Preview results: `READY` (token issued) or `BLOCKED` (missing Harbor artifact,
 in-use objects, remaining Applications, foreign owner, stale state).

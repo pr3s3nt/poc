@@ -291,6 +291,8 @@ type fakeCluster struct {
 	probe    func(job map[string]any) string
 	applyErr map[string]error
 	deleted  []string
+	// argo, when set, plays Argo CD: it returns an applied Application's status.
+	argo func(app map[string]any) map[string]any
 }
 
 func newFakeCluster() *fakeCluster {
@@ -314,6 +316,9 @@ func (f *fakeCluster) put(conn string, obj map[string]any) map[string]any {
 	}
 	if k.Kind == "Job" {
 		obj["status"] = map[string]any{"succeeded": float64(1)}
+	}
+	if k.Kind == "Application" && f.argo != nil {
+		obj["status"] = f.argo(obj)
 	}
 	f.objects[key] = obj
 	return obj
@@ -350,6 +355,9 @@ func (f *fakeCluster) List(_ context.Context, t Target, _, kind, ns string) ([]m
 	defer f.mu.Unlock()
 	var out []map[string]any
 	prefix := t.Connection + "|" + kind + "|" + ns + "|"
+	if ns == AllNamespaces {
+		prefix = t.Connection + "|" + kind + "|"
+	}
 	for k, o := range f.objects {
 		if strings.HasPrefix(k, prefix) {
 			out = append(out, deepCopy(o))

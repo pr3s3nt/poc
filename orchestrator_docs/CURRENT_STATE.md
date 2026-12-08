@@ -16,9 +16,11 @@ Harbor/GitHub Enterprise environment. Implemented on the branch (not merged or
 deployed): schema version 13, the internal registry settings and mirror list,
 hub install/adopt/upgrade/remove of pinned Argo CD v3.6.4 from Harbor, spoke
 connect/disconnect with a hub probe, and the Console Argo CD section, **Vai trò
-CD** column and **Registry nội bộ** settings. Not yet implemented: the add-on
-catalog, the mirror command and the `argocd` delivery provider. Fleet remains
-the only delivery provider in use.
+CD** column and **Registry nội bộ** settings, the pinned add-on catalog
+(Gateway API, Traefik, Vault Secrets Operator, CloudNativePG, metrics-server)
+delivered as hub Argo CD Applications from Harbor OCI with the **Thành phần cụm**
+tab, and the `mirror-catalog` command. Not yet implemented: the `argocd`
+delivery provider. Fleet remains the only delivery provider in use.
 
 ## Console Documentation — issue #93
 

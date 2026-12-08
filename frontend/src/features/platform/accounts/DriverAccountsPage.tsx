@@ -10,6 +10,7 @@ import { CreateAccountForm } from './CreateAccountForm';
 import { accountGuidance, authLabel, getAccount, listAccounts, statusLabel, typeLabel, type Account } from './accountsApi';
 import { t } from '../../../shared/i18n';
 import { ArgoCDSection } from '../argocd/ArgoCDSection';
+import { AddonsTab } from '../argocd/AddonsTab';
 import { getArgoSummary, roleLabel, type ArgoSummary } from '../argocd/argocdApi';
 
 const listFailure = () => t('platform.accounts.driverAccounts.couldNotLoadTheInfrastructure');
@@ -26,14 +27,16 @@ function destination(account: Account): string {
  * over the same backing records as the legacy Connections page. No Environment
  * assignment and no applicability controls exist here.
  */
-export function DriverAccountsPage({ initialAccount, initialTab, initialPurpose, initialReport }: { initialAccount?: string; initialTab?: 'diagnose'; initialPurpose?: 'use-case'; initialReport?: string }) {
+type Tab = 'information' | 'diagnose' | 'addons';
+
+export function DriverAccountsPage({ initialAccount, initialTab, initialPurpose, initialReport }: { initialAccount?: string; initialTab?: 'diagnose' | 'addons'; initialPurpose?: 'use-case'; initialReport?: string }) {
   const { items, loading, loadError, reload } = useCatalogList(listAccounts, listFailure);
   const [selectedKey, setSelectedKey] = useState(initialAccount ?? '');
   const [detail, setDetail] = useState<Account | null>(null);
   const [detailState, setDetailState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [detailError, setDetailError] = useState('');
   const [listNotice, setListNotice] = useState('');
-  const [tab, setTab] = useState<'information' | 'diagnose'>(initialTab === 'diagnose' ? 'diagnose' : 'information');
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'information');
   const [purpose, setPurpose] = useState<Purpose>(initialPurpose === 'use-case' ? 'USE_CASE' : 'GENERAL');
   const [reportId, setReportId] = useState(initialReport);
   const request = useRef(0);
@@ -63,11 +66,11 @@ export function DriverAccountsPage({ initialAccount, initialTab, initialPurpose,
   }, [selectedKey]);
   useEffect(() => () => { request.current += 1; }, []);
 
-  function route(key: string, nextTab: 'information' | 'diagnose', nextPurpose: Purpose, report?: string) {
-    replaceRoute({ name: 'driver-accounts', ...(key ? { account: key } : {}), ...(key && nextTab === 'diagnose' ? { tab: 'diagnose' as const } : {}),
+  function route(key: string, nextTab: Tab, nextPurpose: Purpose, report?: string) {
+    replaceRoute({ name: 'driver-accounts', ...(key ? { account: key } : {}), ...(key && nextTab !== 'information' ? { tab: nextTab } : {}),
       ...(key && nextTab === 'diagnose' && nextPurpose === 'USE_CASE' ? { purpose: 'use-case' as const } : {}), ...(key && nextTab === 'diagnose' && report ? { report } : {}) });
   }
-  function select(key: string, nextTab: 'information' | 'diagnose' = 'information', nextPurpose: Purpose = 'GENERAL', report?: string) {
+  function select(key: string, nextTab: Tab = 'information', nextPurpose: Purpose = 'GENERAL', report?: string) {
     setSelectedKey(key); setTab(nextTab); setPurpose(nextPurpose); setReportId(report);
     route(key, nextTab, nextPurpose, report);
   }
@@ -112,8 +115,11 @@ export function DriverAccountsPage({ initialAccount, initialTab, initialPurpose,
         <nav className="tabs ac-account-tabs" aria-label={detail.name}>
           <button type="button" className={`tab${tab === 'information' ? ' tab-active' : ''}`} aria-current={tab === 'information' ? 'page' : undefined} onClick={() => select(detail.key, 'information')}>{t('platform.diagnostics.tabInformation')}</button>
           <button type="button" className={`tab${tab === 'diagnose' ? ' tab-active' : ''}`} aria-current={tab === 'diagnose' ? 'page' : undefined} onClick={() => select(detail.key, 'diagnose', purpose, reportId)}>{t('platform.diagnostics.tab')}</button>
+          {detail.type === 'INTERNAL' ? <button type="button" className={`tab${tab === 'addons' ? ' tab-active' : ''}`} aria-current={tab === 'addons' ? 'page' : undefined} onClick={() => select(detail.key, 'addons')}>{t('argocd.addons.tab')}</button> : null}
         </nav>
-        {tab === 'information'
+        {tab === 'addons' && detail.type === 'INTERNAL'
+          ? <AddonsTab key={`addons-${detail.key}`} accountKey={detail.key} />
+          : tab !== 'diagnose'
           ? <><AccountDetail key={detail.key} account={detail} onChanged={changed} onRefreshed={(account) => { setDetail(account); void reload(); }} />
             {detail.type === 'INTERNAL' && argo ? <ArgoCDSection key={`argo-${detail.key}`} accountKey={detail.key} summary={argo} onChanged={loadArgo} /> : null}</>
           : <section className="content-panel"><DiagnoseTab key={detail.key} account={detail} purpose={purpose} reportId={reportId}

@@ -63,3 +63,31 @@ func TestReaderRejectsForeignTokenRealm(t *testing.T) {
 		t.Fatal("credentials sent to a foreign realm")
 	}
 }
+
+func TestReaderChecksChartTagNamesPinnedDigest(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("c", 64)
+	tagDigest := digest
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/platform/charts/traefik/manifests/" + digest:
+			w.WriteHeader(http.StatusOK)
+		case "/v2/platform/charts/traefik/manifests/43.1.0":
+			w.Header().Set("Docker-Content-Digest", tagDigest)
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))
+	access := clustersetup.RegistryAccess{Host: strings.TrimPrefix(srv.URL, "https://"), Project: "platform", CAPEM: ca}
+	chart := clustersetup.Artifact{Kind: clustersetup.ArtifactChart, Upstream: "charts/traefik", Tag: "43.1.0", Digest: digest}
+	if ok, err := (&Reader{}).Has(context.Background(), access, chart); err != nil || !ok {
+		t.Fatal("pinned chart not found", err)
+	}
+	// Argo CD resolves the tag: a re-pushed tag is not the pinned chart.
+	tagDigest = "sha256:" + strings.Repeat("d", 64)
+	if ok, err := (&Reader{}).Has(context.Background(), access, chart); err != nil || ok {
+		t.Fatal("moved chart tag accepted", err)
+	}
+}

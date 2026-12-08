@@ -151,6 +151,9 @@ type MirrorEntry struct {
 	Digest      string `json:"digest"`
 	Internal    string `json:"internal"`
 	InternalTag string `json:"internalTag"`
+	// Source and SourceSHA256 name the release file of a packaged artifact.
+	Source       string `json:"source,omitempty"`
+	SourceSHA256 string `json:"sourceSha256,omitempty"`
 }
 
 // MirrorListView is GET /api/v1/platform/registry/mirror-list.
@@ -171,7 +174,8 @@ func (s *Service) MirrorList(ctx context.Context, org string) (MirrorListView, e
 	reg := Registry{Host: v.Host, Project: v.Project}
 	out := MirrorListView{CatalogVersion: CatalogVersion, Artifacts: []MirrorEntry{}}
 	for _, a := range MirrorList() {
-		out.Artifacts = append(out.Artifacts, MirrorEntry{Kind: a.Kind, Upstream: a.UpstreamReference(), Digest: a.Digest, Internal: a.Internal(reg), InternalTag: a.InternalTag(reg)})
+		out.Artifacts = append(out.Artifacts, MirrorEntry{Kind: a.Kind, Upstream: a.UpstreamReference(), Digest: a.Digest, Internal: a.Internal(reg), InternalTag: a.InternalTag(reg),
+			Source: a.Source, SourceSHA256: a.SourceSHA256})
 	}
 	return out, nil
 }

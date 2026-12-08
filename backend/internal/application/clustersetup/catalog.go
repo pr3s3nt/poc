@@ -26,27 +26,50 @@ const argoCDInstallSHA256 = "e26d1a14dac27b38af2929a6936954da00f00d4b9721acae37d
 
 // Artifact kinds of the mirror list.
 const (
+	// ArtifactImage is a container image copied by digest.
 	ArtifactImage = "IMAGE"
+	// ArtifactChart is a Helm chart archive packaged by PackChart.
 	ArtifactChart = "CHART"
+	// ArtifactFiles is a Kubernetes manifest file packaged by PackFiles.
+	ArtifactFiles = "FILES"
 )
 
-// Artifact is one upstream artifact the platform deploys.
+// Artifact is one upstream artifact the platform deploys. Images keep their
+// upstream digest. Charts and manifest files are downloaded from Source,
+// checked against SourceSHA256 and packaged deterministically, so Digest is
+// the manifest digest of the packaged OCI artifact.
 type Artifact struct {
-	Kind     string `json:"kind"`
-	Upstream string `json:"upstream"` // registry/path without tag or digest
-	Tag      string `json:"tag"`
-	Digest   string `json:"digest"`
+	Kind         string `json:"kind"`
+	Upstream     string `json:"upstream"` // registry/path, or the internal path of a packaged artifact
+	Tag          string `json:"tag"`
+	Digest       string `json:"digest"`
+	Source       string `json:"source,omitempty"`
+	SourceSHA256 string `json:"sourceSha256,omitempty"`
+	// File is the name of a packaged manifest file inside its tar layer.
+	File string `json:"file,omitempty"`
 }
 
 // UpstreamReference is the reference the upstream manifest uses.
 func (a Artifact) UpstreamReference() string { return a.Upstream + ":" + a.Tag }
 
 // Path is the repository path inside the internal project: the upstream
-// path without its registry host.
+// path without its registry host; packaged artifacts use Upstream as is.
 func (a Artifact) Path() string {
+	if a.Kind == ArtifactChart || a.Kind == ArtifactFiles {
+		return a.Upstream
+	}
 	_, path, _ := strings.Cut(a.Upstream, "/")
 	return path
 }
+
+// Repository is the internal repository without tag or digest.
+func (a Artifact) Repository(r Registry) string {
+	return r.Host + "/" + r.Project + "/" + a.Path()
+}
+
+// Pinned is the internal image reference with tag and digest, the form
+// chart values use so Kubernetes verifies the digest.
+func (a Artifact) Pinned(r Registry) string { return a.Repository(r) + ":" + a.Tag + "@" + a.Digest }
 
 // Internal is the digest reference in the internal registry.
 func (a Artifact) Internal(r Registry) string {
@@ -79,7 +102,7 @@ func HubArtifacts() []Artifact { return append([]Artifact(nil), hubArtifacts...)
 func MirrorList() []Artifact {
 	out := HubArtifacts()
 	for _, a := range Addons() {
-		out = append(out, a.Artifacts...)
+		out = append(out, a.Artifacts()...)
 	}
 	return out
 }

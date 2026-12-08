@@ -166,7 +166,8 @@ func (c *ClusterSetup) Get(ctx context.Context, t clustersetup.Target, apiVersio
 // List returns the objects of one type in namespace; a missing type is empty.
 func (c *ClusterSetup) List(ctx context.Context, t clustersetup.Target, apiVersion, kind, namespace string) ([]map[string]any, error) {
 	res, err := resourceArg(apiVersion, kind)
-	if err != nil || (namespace != "" && !setupNamespace.MatchString(namespace)) {
+	all := namespace == clustersetup.AllNamespaces
+	if err != nil || (namespace != "" && !all && !setupNamespace.MatchString(namespace)) {
 		return nil, errors.New("kubernetes: invalid list reference")
 	}
 	cli, cleanup, err := c.open(ctx, t)
@@ -175,7 +176,10 @@ func (c *ClusterSetup) List(ctx context.Context, t clustersetup.Target, apiVersi
 	}
 	defer cleanup()
 	args := []string{"get", res, "-o", "json"}
-	if namespace != "" {
+	switch {
+	case all:
+		args = append(args, "--all-namespaces")
+	case namespace != "":
 		args = append(args, "-n", namespace)
 	}
 	out, err := cli.Run(ctx, nil, args...)

@@ -71,37 +71,48 @@ func (r *Reader) Has(ctx context.Context, access clustersetup.RegistryAccess, a 
 		return false, err
 	}
 	repository := access.Project + "/" + a.Path()
-	target := "https://" + access.Host + "/v2/" + repository + "/manifests/" + a.Digest
-	status, challenge, err := head(ctx, client, target, "")
+	base := "https://" + access.Host + "/v2/" + repository + "/manifests/"
+	authorization := ""
+	check := func(reference string) (int, string, error) {
+		status, challenge, digest, err := head(ctx, client, base+reference, authorization)
+		if err != nil || status != http.StatusUnauthorized || authorization != "" {
+			return status, digest, err
+		}
+		token, err := bearerToken(ctx, client, challenge, repository, access)
+		if err != nil {
+			return 0, "", err
+		}
+		authorization = "Bearer " + token
+		status, _, digest, err = head(ctx, client, base+reference, authorization)
+		return status, digest, err
+	}
+	status, _, err := check(a.Digest)
 	if err != nil {
 		return false, err
 	}
-	if status == http.StatusUnauthorized {
-		token, err := bearerToken(ctx, client, challenge, repository, access)
-		if err != nil {
-			return false, err
-		}
-		if status, _, err = head(ctx, client, target, "Bearer "+token); err != nil {
-			return false, err
-		}
-	}
 	switch status {
 	case http.StatusOK:
-		return true, nil
-	case http.StatusNotFound:
-		return false, nil
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusNotFound, http.StatusUnauthorized, http.StatusForbidden:
 		// Harbor answers 401/403 for an absent repository the robot may not see.
 		return false, nil
 	default:
 		return false, fmt.Errorf("harbor: unexpected status %d", status)
 	}
+	if a.Kind != clustersetup.ArtifactChart && a.Kind != clustersetup.ArtifactFiles {
+		return true, nil
+	}
+	// Argo CD resolves charts by tag: the tag must name the pinned digest.
+	status, digest, err := check(a.Tag)
+	if err != nil {
+		return false, err
+	}
+	return status == http.StatusOK && digest == a.Digest, nil
 }
 
-func head(ctx context.Context, client *http.Client, target, authorization string) (int, string, error) {
+func head(ctx context.Context, client *http.Client, target, authorization string) (int, string, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, target, nil)
 	if err != nil {
-		return 0, "", errors.New("harbor: invalid request")
+		return 0, "", "", errors.New("harbor: invalid request")
 	}
 	req.Header.Set("Accept", manifestTypes)
 	if authorization != "" {
@@ -109,11 +120,11 @@ func head(ctx context.Context, client *http.Client, target, authorization string
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, "", errors.New("harbor: registry unreachable")
+		return 0, "", "", errors.New("harbor: registry unreachable")
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 	resp.Body.Close()
-	return resp.StatusCode, resp.Header.Get("WWW-Authenticate"), nil
+	return resp.StatusCode, resp.Header.Get("WWW-Authenticate"), resp.Header.Get("Docker-Content-Digest"), nil
 }
 
 // bearerToken runs the registry token flow named by a Bearer challenge. The

@@ -16,7 +16,7 @@ export type Route =
   | { name: 'documentation'; article: DocumentationArticle }
   | { name: 'resource-types' }
   | { name: 'resource-definitions'; resourceType?: string }
-  | { name: 'driver-accounts'; account?: string; tab?: 'diagnose'; purpose?: 'use-case'; report?: string }
+  | { name: 'driver-accounts'; account?: string; tab?: 'diagnose' | 'addons'; purpose?: 'use-case'; report?: string }
   | { name: 'secret-stores' }
   | { name: 'platform-settings' }
   | { name: 'catalog' }
@@ -63,7 +63,8 @@ export function parseRoute(path = window.location.pathname): Route {
     const account = query.get('account');
     const diagnose = !!account && query.get('tab') === 'diagnose';
     const report = diagnose ? query.get('report') : null;
-    return { name: 'driver-accounts', ...(account ? { account } : {}), ...(diagnose ? { tab: 'diagnose' as const } : {}), ...(diagnose && query.get('purpose') === 'use-case' ? { purpose: 'use-case' as const } : {}), ...(report ? { report } : {}) };
+    const addons = !!account && query.get('tab') === 'addons';
+    return { name: 'driver-accounts', ...(account ? { account } : {}), ...(diagnose ? { tab: 'diagnose' as const } : {}), ...(addons ? { tab: 'addons' as const } : {}), ...(diagnose && query.get('purpose') === 'use-case' ? { purpose: 'use-case' as const } : {}), ...(report ? { report } : {}) };
   }
   if (relative === '/platform/catalog') return { name: 'catalog' };
   if (relative === '/platform/settings') return { name: 'platform-settings' };

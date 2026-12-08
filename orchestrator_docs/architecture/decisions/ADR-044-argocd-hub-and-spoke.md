@@ -138,6 +138,36 @@ CloudNativePG `Cluster`). A Resource Definition may declare `requiredAddons`;
 Preview reports BLOCKED with the missing add-on names when the target spoke
 lacks a READY add-on.
 
+Catalog `2026.12.0` pins Gateway API v1.7.0 (standard channel CRDs, an OCI
+manifest artifact), Traefik chart 43.1.0 / v3.8.0 (requires Gateway API),
+Vault Secrets Operator chart 1.6.2, CloudNativePG chart 0.29.2 / operator
+1.30.2 and metrics-server chart 3.14.0 / v0.9.0. Charts and manifest files are
+packaged deterministically from SHA-256-checked release files by
+`mirror-catalog` ([runbook](../../operations/harbor-mirror.md)), so the catalog
+pins their OCI digests too.
+
+Values the catalog fixes:
+
+- Every image comes from Harbor by digest with the `orchestrator-harbor-pull`
+  Secret, which the platform creates in the release namespace before Argo CD
+  syncs (`CreateNamespace=false`); the namespace is created only when absent
+  and removed with the add-on only if the platform created it.
+- Traefik enables the Kubernetes Gateway provider and exposes a `NodePort`
+  Service; a LoadBalancer is a later, per-cluster choice.
+- CloudNativePG's default PostgreSQL and PgBouncer operand images are mirrored
+  too and set in the operator configuration, so new `Cluster` objects pull
+  from Harbor.
+- The Vault Secrets Operator CRD-upgrade hook is disabled: Argo CD applies the
+  chart CRDs with server-side apply.
+- Accepted risk (2026-12-08): metrics-server runs with `--kubelet-insecure-tls`
+  because kind and many on-premises kubelets serve self-signed certificates;
+  a cluster with kubelet serving certificates can drop it in a later catalog.
+
+Adoption of an add-on installed outside the platform only labels the detected
+objects and records ownership; workloads change only on an explicit upgrade,
+which hands the add-on to an Argo CD Application in the catalog namespace.
+Remove of an adopted add-on only removes the labels.
+
 ## 6. Argo CD delivery provider
 
 A new provider kind `argocd` implements the ADR-030 `DeliveryProvider` contract

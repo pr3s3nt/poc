@@ -18,9 +18,11 @@ export type OperationStep = { key: string; status: string; startedAt?: string; f
 export type ClusterOperation = { id: string; kind: string; accountKey: string; status: string; steps: OperationStep[]; reasonCode?: string; createdAt: string; finishedAt?: string };
 export type RegistryView = { host: string; project: string; caConfigured: boolean; robotUsername: string; robotConfigured: boolean; version: number; configured: boolean };
 export type RegistryInput = { host: string; project: string; caBundle?: string; robotUsername: string; robotPassword?: string; version: number };
-export type MirrorEntry = { kind: string; upstream: string; digest: string; internal: string; internalTag: string };
+export type MirrorEntry = { kind: string; upstream: string; digest: string; internal: string; internalTag: string; source?: string; sourceSha256?: string };
 
 export type HubAction = 'INSTALL' | 'ADOPT' | 'UPGRADE' | 'REMOVE';
+export type AddonView = { key: string; name: string; version: string; installedVersion?: string; catalogVersion: string; status: string; owner: string; requires: string[]; reasonCode?: string };
+export type AddonsView = { catalogVersion: string; spoke: boolean; addons: AddonView[] };
 export type SpokeAction = 'CONNECT' | 'DISCONNECT';
 
 const account = (key: string) => `/driver-accounts/${encodeURIComponent(key)}`;
@@ -30,6 +32,9 @@ export const previewHub = (key: string, action: HubAction) => api<Preview>(`${ac
 export const applyHub = (key: string, token: string) => api<{ operationId: string }>(`${account(key)}/argocd-hub/apply`, { method: 'POST', body: JSON.stringify({ token }) });
 export const previewSpoke = (key: string, action: SpokeAction, address = '') => api<Preview>(`${account(key)}/argocd-spoke/preview`, { method: 'POST', body: JSON.stringify({ action, address }) });
 export const applySpoke = (key: string, token: string) => api<{ operationId: string }>(`${account(key)}/argocd-spoke/apply`, { method: 'POST', body: JSON.stringify({ token }) });
+export const getAddons = (key: string) => api<AddonsView>(`${account(key)}/addons`);
+export const previewAddon = (key: string, addon: string, action: HubAction) => api<Preview>(`${account(key)}/addons/${encodeURIComponent(addon)}/preview`, { method: 'POST', body: JSON.stringify({ action }) });
+export const applyAddon = (key: string, addon: string, token: string) => api<{ operationId: string }>(`${account(key)}/addons/${encodeURIComponent(addon)}/apply`, { method: 'POST', body: JSON.stringify({ token }) });
 export const getOperation = (id: string) => api<ClusterOperation>(`/cluster-operations/${encodeURIComponent(id)}`);
 export const getRegistry = () => api<RegistryView>('/platform/registry');
 export const saveRegistry = (body: RegistryInput) => api<RegistryView>('/platform/registry', { method: 'PUT', body: JSON.stringify(body) });

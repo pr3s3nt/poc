@@ -36,7 +36,10 @@ shows progress steps like deployment progress.
 
 A tab on the Kubernetes account detail. One table: add-on, version, status,
 action. Actions depend on status: **Cài**, **Nâng cấp**, **Nhận quản lý**,
-**Gỡ**; none when managed by another Console. Same Preview panel.
+**Gỡ**; none when managed by another Console. Same Preview panel. Only Internal
+(Kubernetes) accounts have the tab (`?tab=addons`); actions stay disabled with a
+one-line note until the account is a READY spoke. Required add-ons show as
+`Cần: …` under the name.
 
 ## Platform settings — Registry nội bộ
 
