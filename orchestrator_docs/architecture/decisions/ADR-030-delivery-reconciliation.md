@@ -128,3 +128,9 @@ Current Fleet unavailability remains true until implementation/acceptance.
 - [Schema](../database/schema.md#delivery-and-drift--adr-027-required-design).
 - [Current state](../../CURRENT_STATE.md) and
   [IMP-039](../../implementation/deviations.md#imp-039--delivery-reconciliation-design-2026-10-28).
+
+## Second provider — ADR-044
+
+[ADR-044](ADR-044-argocd-hub-and-spoke.md) adds provider kind `argocd` behind
+the same boundary, with Fleet retained for existing applications. The core
+lifecycle, planner and public enums stay provider-neutral.

@@ -7,6 +7,14 @@ last_reviewed: 2026-11-18
 
 # Current project state
 
+## Argo CD hub-and-spoke — issue #74 (designed, not implemented)
+
+[ADR-044](architecture/decisions/ADR-044-argocd-hub-and-spoke.md) and
+[UC-19](usecase/UC-19/README.md) define Argo CD installed by the platform on a hub,
+spokes, cluster add-ons and the `argocd` delivery provider for an air-gapped
+Harbor/GitHub Enterprise environment. Work is on `features/argocd`; nothing of it
+is implemented or deployed yet. Fleet remains the only delivery provider in use.
+
 ## Console Documentation — issue #93
 
 The Console includes [Create Application help](usecase/UC-01/ui/screens.md#bài-tạo-ứng-dụng-issue-93)

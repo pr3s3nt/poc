@@ -83,3 +83,4 @@ ZIP source upload: [ADR-026](ADR-026-zip-source-upload.md).
 - [ADR-038 — Readable names for IDP-managed resources](ADR-038-readable-idp-names.md).
 - [ADR-042 — Một Fleet bundle mỗi Environment, secret theo version](ADR-042-environment-bundle-versioned-secrets.md) — issue #67.
 - [ADR-043 — Namespace-owned placement and template-owned HTTPRoute](ADR-043-namespace-placement-template-routes.md) — issue #84.
+- [ADR-044 — Argo CD hub-and-spoke, cluster add-ons and Argo CD as default CD engine](ADR-044-argocd-hub-and-spoke.md) — issue #74.

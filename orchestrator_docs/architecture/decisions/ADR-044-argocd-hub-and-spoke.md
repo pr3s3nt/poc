@@ -1,0 +1,191 @@
+---
+id: ADR-044
+artifact: architecture-decision
+status: current
+last_reviewed: 2026-12-08
+related: [ADR-027, ADR-030, ADR-033, ADR-034, ADR-036, ADR-042]
+---
+
+# Argo CD hub-and-spoke, cluster add-ons and Argo CD as default CD engine
+
+Approved scope: [issue #74](https://github.com/pr3s3nt/poc/issues/74), user
+conversation 2026-12-08. This record adds a second implementation of the
+provider-neutral delivery boundary of [ADR-030](ADR-030-delivery-reconciliation.md)
+and the platform features needed to operate it. It does not convert, transfer
+or remove any Fleet binding, GitRepo or application, and it does not authorize
+changes to clusters, registries or Git hosts outside an explicit user action.
+
+## User decisions
+
+| Date | Decision |
+|---|---|
+| 2026-11-11 | Existing add-ons are adopted only after Preview and confirmation. One Console owns an add-on on a cluster; other Consoles are read-only. Installation uses the Internal account's cluster-admin kubeconfig. |
+| 2026-12-08 | Hub-and-spoke topology. The platform installs Argo CD from the Console (no manual install). One issue and one branch. Argo CD becomes the default for new CD configuration; Fleet stays for existing applications. Only the CD engine changes; no new approval workflow. |
+| 2026-12-08 | Clusters have no Internet access: every chart and image comes from an internal **Harbor**; Git is **GitHub Enterprise Server**. Argo CD uses a dedicated **cluster-admin ServiceAccount** on each spoke (option 1; scoped RBAC rejected). |
+| 2026-12-08 | Acceptance uses the two existing clusters: `poc112-stg` is hub and Staging spoke, `poc112-prd` is Production spoke. Real Harbor; Git acceptance on github.com, GHE-specific API root/CA covered by unit tests. |
+
+## 1. Roles and topology
+
+A Kubernetes Connection (UC-04, kind `KUBERNETES`, `INTERNAL`) may carry a
+**CD role**:
+
+- **Hub** — exactly one per Organization. Argo CD runs only here, in the
+  platform-owned namespace `argocd`.
+- **Spoke** — any number. A spoke is a registered destination of the hub's
+  Argo CD. The hub may also be a spoke; it then uses Argo CD's in-cluster
+  destination `https://kubernetes.default.svc` and needs no external address.
+
+Roles are explicit Console actions with Preview and confirmation. A role never
+changes the Connection credential, its UC-04 verification or Terraform
+placement. Orchestrator itself does not need to run on the hub: it reaches the
+hub and every spoke through their own Connections, exactly like today.
+
+Changing the hub or disconnecting a spoke is refused while any Argo CD
+Application created by this platform still targets it (workload unit or
+add-on). When allowed, only objects recorded in the platform receipt are
+removed, each with UID and resourceVersion preconditions.
+
+## 2. Platform registry, Git and the air gap
+
+Clusters cannot reach the Internet. A Platform Setting **Internal registry**
+holds a Harbor host, project, optional CA bundle and an optional robot
+credential (write-only, private credential store). Every catalog artifact has an
+upstream identity and an immutable digest; its internal location is derived
+deterministically as `<harbor>/<project>/<upstream path>@<digest>`. The same
+mapping is used by the mirror tool, so digests prove integrity end to end. A
+missing mirrored artifact is reported by name in Preview before any change.
+
+When a robot credential is configured, the platform creates an image pull Secret
+only in namespaces it owns (`argocd`, add-on namespaces) and an Argo CD Helm/OCI
+repository credential for Harbor. Node container runtime configuration for
+Harbor (mirrors, CA trust) remains an operator prerequisite and is out of scope.
+
+Git keeps [ADR-033](ADR-033-platform-managed-delivery.md): one platform-managed
+repository per Application, GitHub-compatible API (`https://<host>/api/v3` for
+GitHub Enterprise Server, existing behavior) and optional custom CA. Argo CD
+reads it with a platform-managed read-only token stored as an Argo CD repository
+Secret, never in Application specs or review output.
+
+The product ships an **embedded, versioned catalog** with the release instead of
+another Git source: it must be readable before any cluster tooling exists, and
+its content is reviewed with the product. A mirror command exports the list of
+charts/images and copies them from a connected machine into Harbor.
+
+## 3. Installing Argo CD on the hub
+
+Argo CD cannot deliver itself before it exists, so installation is the only
+direct apply. The catalog pins **Argo CD v3.6.4**, upstream non-HA manifest
+`manifests/install.yaml` of that tag, with every image referenced by digest and
+rewritten to Harbor. Orchestrator applies it with server-side apply under field
+manager `orchestrator-argocd`, after a Preview listing every object. It waits
+until all Argo CD Deployments/StatefulSets are available and records a receipt
+(namespace UID, object identities/UIDs, catalog version, digest). An HA variant
+and automatic upgrades are deferred; upgrades are explicit Preview → Apply to a
+newer catalog version.
+
+All platform objects carry `orchestrator.io/managed-by=<installation id>` and
+`orchestrator.io/organization-id`. If Argo CD already exists in the cluster it is
+**detected**, shown with its version and can be **adopted** after Preview and
+confirmation: adoption records identities/UIDs and the ownership label without
+changing workloads; a version different from the catalog is reported and only
+changes on a separate explicit upgrade. An installation labelled by another
+Console is read-only. Argo CD UI exposure and SSO are out of scope.
+
+## 4. Registering spokes
+
+For an external spoke the platform, using the spoke Connection, creates in
+`kube-system` the ServiceAccount `argocd-manager`, a ClusterRoleBinding to
+`cluster-admin` and a service-account token Secret (the convention of
+`argocd cluster add`). It then writes, on the hub, an Argo CD cluster Secret
+(`argocd.argoproj.io/secret-type: cluster`) with the spoke's **Argo CD server
+address**, CA data and bearer token. The token is never returned to the browser.
+
+The Argo CD server address is declared per spoke because the hub's network view
+differs from Orchestrator's (the UC-04 endpoint may be a forwarded address). It
+must be a stable DNS name or static IP. Registration fails with a specific reason
+when:
+
+- the address is absent from the API server certificate SANs;
+- the hub cannot reach it — checked by a short-lived probe Job on the hub, using
+  a catalog-pinned probe image from Harbor, that performs the TLS handshake and
+  `GET /version` with the issued token; or
+- it resolves to a different cluster than the spoke Connection (cluster
+  identity compared by `kube-system` namespace UID).
+
+Accepted risk (user decision 2026-12-08): the hub stores cluster-admin tokens
+for every spoke; compromise of the hub namespace `argocd` compromises spokes.
+
+## 5. Cluster add-ons through Argo CD
+
+Catalog add-ons in this scope: Vault Secrets Operator, Gateway API CRDs with the
+Traefik controller, CloudNativePG and metrics-server. Each entry declares
+version, Harbor-mapped chart or OCI manifest artifact, images, values, scope
+(spoke), detection rules (CRDs, namespaces, workloads) and an in-use probe.
+
+Each managed add-on on a cluster is one Argo CD Application in the AppProject
+`orchestrator-addons` (cluster-scoped permissions, destinations limited to
+registered spokes), sourced from Harbor OCI (Helm chart or OCI manifest artifact)
+at the pinned version. Status per cluster and add-on is one of: not installed,
+platform-managed, installed externally, version drift, failed, or managed by
+another Console. Install, upgrade, adopt and remove are Preview → Apply;
+removal is refused while the in-use probe finds dependent objects (for example a
+CloudNativePG `Cluster`). A Resource Definition may declare `requiredAddons`;
+Preview reports BLOCKED with the missing add-on names when the target spoke
+lacks a READY add-on.
+
+## 6. Argo CD delivery provider
+
+A new provider kind `argocd` implements the ADR-030 `DeliveryProvider` contract
+with the same capabilities as Fleet: exact revision, drift detection, self-heal,
+phased delivery, retain on withdraw and guarded prune. Ownership transfer between
+Fleet and Argo CD is not supported.
+
+Mapping from the Fleet design:
+
+| Concept | Fleet (ADR-036/042) | Argo CD |
+|---|---|---|
+| Controller location | Fleet manager workspace | Hub `argocd` namespace |
+| Target | Fleet `Cluster` registration | Spoke cluster Secret resolved from the existing-cluster Definition's Connection ([#114](https://github.com/pr3s3nt/poc/issues/114)) |
+| Unit of delivery | GitRepo per Application/Environment, admitted paths | Application per Environment delivery unit, same repository path |
+| Revision pin | `GitRepo.spec.revision = <sha>` | `Application.spec.source.targetRevision = <sha>` |
+| Isolation | Workspace/path scope | AppProject per Application/Environment: only that repository and that destination cluster/namespace |
+| Pruning | Orchestrator guarded prune/sweep | `syncPolicy.automated.prune=false`; Orchestrator keeps guarded prune/sweep with UID preconditions |
+| Self-heal | Fleet correctDrift per selection | `syncPolicy.automated.selfHeal` per Environment selection |
+| Namespace | Terraform-owned | Terraform-owned; `CreateNamespace=false` |
+| Readiness | Bundle/BundleDeployment + live objects | `status.sync.revision == sha`, sync/health/operationState + live objects on the spoke |
+
+Repository layout, YAML rendering, publication lease, tree-digest receipts,
+secret handling and Terraform ownership are unchanged; `fleet.yaml` is not
+generated for Argo CD units. Observation, recovery and withdrawal follow
+ADR-036 with Application/AppProject identities in place of GitRepo identities:
+a newer repository commit never authorizes different unit content, unknown
+outcomes stay held, and withdrawal waits for the Application and its resources
+to disappear before UID-guarded cleanup. Objects are tracked by Argo CD
+annotation tracking; the release identity used by ADR-042 sweep is the
+Application name.
+
+CD configuration with provider Argo CD needs only the Organization's READY hub
+and a Git Connection; target clusters come from Definitions. When a hub is
+READY the CD configuration form preselects Argo CD. Existing Fleet bindings,
+Environments and applications are not changed.
+
+## 7. Persistence and operations
+
+New Organization-scoped tables (see [schema](../database/schema.md)) record
+the hub, spokes, add-ons, platform registry settings and cluster operations.
+Cluster operations use the same owner/fence/lease/unknown-outcome semantics as
+`environment_operations`: a lease expiry never authorizes a second writer,
+unknown outcomes are observed before retry. Schema changes follow
+[ADR-027](ADR-027-postgres-upgrades.md).
+
+## Consequences
+
+- Platform Engineers prepare clusters and the CD engine from the Console in an
+  air-gapped company network, with Harbor as the single artifact source.
+- Production isolation relies on AppProject scope and platform checks; spoke
+  credentials are cluster-admin by user decision.
+- Two delivery providers are maintained; conformance tests run against both.
+- kind acceptance uses the control-plane container DNS name (for example
+  `poc112-prd-control-plane:6443`) as the spoke address. It is in the API server
+  certificate SANs, while the certificate's IP SAN is the address at creation
+  time and becomes wrong after Docker reassigns container IPs.
