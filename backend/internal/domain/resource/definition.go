@@ -2,6 +2,8 @@ package resource
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -166,6 +168,39 @@ func (d Definition) Variables() map[string]any {
 		return map[string]any{}
 	}
 	return variables
+}
+
+// RequiredAddons parses `driverInputs.values.requiredAddons` of an
+// existing-cluster Definition: catalog add-on keys that must be READY on the
+// cluster before a Preview may deploy to it (UC-19 BR-07).
+func RequiredAddons(v any) ([]string, error) {
+	if v == nil {
+		return nil, nil
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return nil, fmt.Errorf("requiredAddons must be a list of add-on keys")
+	}
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		key, ok := item.(string)
+		if !ok || !addonKey.MatchString(key) || slices.Contains(out, key) {
+			return nil, fmt.Errorf("requiredAddons must list distinct add-on keys")
+		}
+		out = append(out, key)
+	}
+	return out, nil
+}
+
+var addonKey = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// RequiredAddons returns the add-ons an existing-cluster Definition requires.
+func (d Definition) RequiredAddons() []string {
+	if d.DriverType != DriverExistingCluster {
+		return nil
+	}
+	out, _ := RequiredAddons(d.DriverValues()["requiredAddons"])
+	return out
 }
 
 // BestCriterion returns the highest scoring criterion that matches the context.

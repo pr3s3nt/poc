@@ -42,6 +42,55 @@ type PromotionImage struct {
 	After     string `json:"after,omitempty"`
 }
 
+// AddonsRequired blocks a Preview whose target cluster lacks a READY add-on
+// its existing-cluster Definition requires (UC-19 BR-07).
+type AddonsRequired struct {
+	Cluster string
+	Missing []string
+}
+
+func (e *AddonsRequired) Error() string {
+	return "the target cluster lacks required add-ons: " + strings.Join(e.Missing, ", ")
+}
+
+// checkRequiredAddons reads the platform's add-on records; it never calls
+// the cluster, so Preview stays a read of recorded state.
+func checkRequiredAddons(ctx context.Context, st persistence.Store, org string, placement planning.Placement, definitions []resource.Definition) error {
+	if placement.Source != planning.PlacementWorkloadReference || placement.Provider != planning.ClusterExisting || placement.Account == "" {
+		return nil
+	}
+	var required []string
+	for _, def := range definitions {
+		if def.Key == placement.ClusterDefinition {
+			required = def.RequiredAddons()
+			break
+		}
+	}
+	if len(required) == 0 {
+		return nil
+	}
+	ready := map[string]bool{}
+	if repo, ok := st.(persistence.ClusterSetupRepository); ok {
+		addons, err := repo.ListClusterAddons(ctx, org, placement.Account)
+		if err != nil {
+			return err
+		}
+		for _, a := range addons {
+			ready[a.AddonKey] = a.Status == "READY"
+		}
+	}
+	var missing []string
+	for _, key := range required {
+		if !ready[key] {
+			missing = append(missing, key)
+		}
+	}
+	if len(missing) > 0 {
+		return &AddonsRequired{Cluster: placement.Account, Missing: missing}
+	}
+	return nil
+}
+
 type FleetTargetMismatch struct {
 	PlannerAccount string
 	FleetCluster   string
@@ -525,6 +574,9 @@ func (s *Service) previewInWithSource(ctx context.Context, st persistence.Store,
 		}
 		change := Change{Rendering: plan.Rendering[id], WorkloadID: id, Action: action, Delta: plan.Delta, Resources: plan.Classification, ResourceIntents: plan.ResourceIntents(baselines.Reader()), Placements: plan.PlacementList(), PlanHash: plan.PlanHash}
 		for _, placement := range change.Placements {
+			if err := checkRequiredAddons(ctx, st, app.OrganizationKey, placement, definitions); err != nil {
+				return Preview{}, err
+			}
 			if deliveryPin.DefinitionTargets && placement.Source == planning.PlacementWorkloadReference {
 				var cluster string
 				for _, def := range definitions {

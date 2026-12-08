@@ -516,7 +516,8 @@ func build(ctx context.Context, opts Options, closers *[]func()) (*App, error) {
 		deployments.SetImagePullSecret(opts.HarborPullSecretName)
 	}
 
-	deliveryBindings, deliveryCoordinator, err := setupDelivery(opts, st, kubeconfigSource, connectionCredentials, terraformRuntime)
+	clusterSetup := buildClusterSetup(ctx, opts, st, kubeconfigSource, connectionCredentials, closers)
+	deliveryBindings, deliveryCoordinator, err := setupDelivery(opts, st, kubeconfigSource, connectionCredentials, terraformRuntime, clusterSetup)
 	if err != nil {
 		return nil, err
 	}
@@ -686,7 +687,6 @@ func build(ctx context.Context, opts Options, closers *[]func()) (*App, error) {
 		}()
 		*closers = append(*closers, func() { workerCancel(); <-done })
 	}
-	clusterSetup := buildClusterSetup(ctx, opts, st, kubeconfigSource, connectionCredentials, closers)
 	server := deliveryhttp.NewServer(deliveryhttp.Config{
 		Setup:                 setupService,
 		CatalogReleases:       catalogReleases,

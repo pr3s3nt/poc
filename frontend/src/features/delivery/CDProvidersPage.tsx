@@ -5,8 +5,14 @@ import { t } from '../../shared/i18n';
 import { Button } from '../../shared/ui/Button';
 import { CDKubernetesConnectionDialog } from './CDKubernetesConnectionDialog';
 import { listAccounts, type Account } from '../platform/accounts/accountsApi';
+import { getArgoSummary } from '../platform/argocd/argocdApi';
 import { createBinding, createGitConnection, getConnections, inspectProvider, type Discovery, getBinding, getBindings, getProviders, getPlatformDefault, setPlatformDefault, type GitConnection, type PlatformDefault, verifyBinding, type BindingDetails, type BindingInput, type BindingSummary, type ConfigField, type Provider } from './platformApi';
 
+const providerNames: Record<string, string> = { argocd: 'Argo CD', fleet: 'Fleet' };
+const providerName = (kind: string) => providerNames[kind] ?? kind;
+// Only providers that declare a target account field receive it (Fleet).
+const accountConfig = (p: Provider | undefined, key?: string): Record<string, string> =>
+  key && p?.fields.some(f => f.key === 'targetAccountKey') ? { targetAccountKey: key, targetClusterUID: '' } : {};
 type Form = { usePlatformGit?: boolean; name: string; provider: string; account: string; config: Record<string, string>; username: string; password: string; retainCredential: boolean; previous?: BindingDetails };
 const empty: Form = { name: '', provider: '', account: '', config: {}, username: '', password: '', retainCredential: false };
 const key = (b: BindingSummary) => `${b.id}:${b.version}`;
@@ -22,6 +28,7 @@ function withoutProductionTarget(config: Record<string, string>): Record<string,
 export function CDProvidersPage() {
   const [platformGit, setPlatformGit] = useState<{ tokenConfigured: boolean; url: string; username: string; repositoryOwner?: string }>();
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [hubKey, setHubKey] = useState('');
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [addingKubernetes, setAddingKubernetes] = useState(false);
   const [gitConnections, setGitConnections] = useState<GitConnection[]>([]);
@@ -44,6 +51,7 @@ export function CDProvidersPage() {
   useEffect(() => {
     const current = ++generation.current;
     setLoading(true);
+    void getArgoSummary().then(r => { if (generation.current === current) setHubKey(r.hub?.status === 'READY' ? r.hub.accountKey : ''); }).catch(() => {});
     void api<{ settings: { tokenConfigured: boolean; url: string; username: string; repositoryOwner?: string } }>('/platform/settings/git').then(r => { if (generation.current === current) setPlatformGit(r.settings); }).catch(() => {});
     Promise.all([getProviders(), listAccounts(), getBindings(), getPlatformDefault(), getConnections()]).then(([p, a, b, d, c]) => {
       if (generation.current !== current) return;
@@ -142,9 +150,11 @@ export function CDProvidersPage() {
     finally { if (generation.current === current) setBusy(false); }
   }
   function start() {
-    const p = providers.length === 1 ? providers[0] : undefined;
-    const selected = eligibleAccounts.length === 1 ? eligibleAccounts[0] : undefined;
-    const next = { ...empty, usePlatformGit: Boolean(platformGit?.tokenConfigured), provider: p?.kind ?? '', account: selected?.key ?? '', config: { ...defaults(p), ...(selected ? { targetAccountKey: selected.key } : {}) } };
+    // ADR-044 §6: with a READY hub, Argo CD on the hub account is the default.
+    const argo = hubKey ? providers.find(item => item.kind === 'argocd') : undefined;
+    const p = argo ?? (providers.length === 1 ? providers[0] : undefined);
+    const selected = argo ? eligibleAccounts.find(a => a.key === hubKey) : eligibleAccounts.length === 1 ? eligibleAccounts[0] : undefined;
+    const next = { ...empty, usePlatformGit: Boolean(platformGit?.tokenConfigured), provider: p?.kind ?? '', account: selected?.key ?? '', config: { ...defaults(p), ...accountConfig(p, selected?.key) } };
     setGitForm(undefined); setDiscovery(undefined); setInspectError(''); setForm(next); setDetails(undefined); setError(''); setNotice('');
     if (selected) void inspect(next, selected);
   }
@@ -221,12 +231,12 @@ export function CDProvidersPage() {
     {unknown ? <p className="form-info" role="status">{t('cd.saveUnknown')}</p> : null}
     {!loading ? <section className="content-panel"><div className="section-header"><h2>{t('cd.registered')}</h2><Button disabled={busy} onClick={() => { setForm(undefined); setGitForm(undefined); setReload(n => n + 1); }}>{t('cd.reload')}</Button></div>
       {providers.length === 0 ? <p className="form-info">{t('cd.notConfigured')}</p> : null}
-      {bindings.length === 0 ? <div className="section-empty">{t('cd.empty')}</div> : <table className="plain-table"><thead><tr><th>{t('cd.name')}</th><th>{t('cd.provider')}</th><th>{t('cd.version')}</th><th>{t('cd.status')}</th><th>{t('cd.actions')}</th></tr></thead><tbody>{bindings.map(b => <tr key={key(b)}><td>{b.name}{platformDefault.bindingId === b.id && platformDefault.bindingVersion === b.version ? <span className="pending-pill">{t('cd.default')}</span> : null}</td><td>{b.provider}</td><td>{b.version}</td><td>{statusText(b.status)}</td><td><div className="row-actions"><Button disabled={busy} onClick={() => void open(b, false)}>{t('cd.view')}</Button><Button disabled={locked} onClick={() => void open(b, true)}>{t('cd.edit')}</Button><Button disabled={locked} onClick={() => void verify(b)}>{t('cd.verify')}</Button>{b.status === 'READY' ? <Button disabled={locked || (platformDefault.bindingId === b.id && platformDefault.bindingVersion === b.version)} onClick={() => void selectDefault(b)}>{t('cd.useDefault')}</Button> : null}</div></td></tr>)}</tbody></table>}
+      {bindings.length === 0 ? <div className="section-empty">{t('cd.empty')}</div> : <table className="plain-table"><thead><tr><th>{t('cd.name')}</th><th>{t('cd.provider')}</th><th>{t('cd.version')}</th><th>{t('cd.status')}</th><th>{t('cd.actions')}</th></tr></thead><tbody>{bindings.map(b => <tr key={key(b)}><td>{b.name}{platformDefault.bindingId === b.id && platformDefault.bindingVersion === b.version ? <span className="pending-pill">{t('cd.default')}</span> : null}</td><td>{providerName(b.provider)}</td><td>{b.version}</td><td>{statusText(b.status)}</td><td><div className="row-actions"><Button disabled={busy} onClick={() => void open(b, false)}>{t('cd.view')}</Button><Button disabled={locked} onClick={() => void open(b, true)}>{t('cd.edit')}</Button><Button disabled={locked} onClick={() => void verify(b)}>{t('cd.verify')}</Button>{b.status === 'READY' ? <Button disabled={locked || (platformDefault.bindingId === b.id && platformDefault.bindingVersion === b.version)} onClick={() => void selectDefault(b)}>{t('cd.useDefault')}</Button> : null}</div></td></tr>)}</tbody></table>}
     </section> : null}
     {form ? <form className="content-panel create-form secret-store-form" onSubmit={event => void save(event)}><h2>{form.previous ? t('cd.newVersion') : t('cd.add')}</h2>
       <label>{t('cd.name')}<input value={form.name} required maxLength={120} disabled={locked} onChange={e => edit({ ...form, name: e.target.value })} /></label>
-      {providers.length > 1 ? <><label htmlFor="cd-provider-kind">{t('cd.provider')}</label><select id="cd-provider-kind" required value={form.provider} disabled={locked || Boolean(form.previous)} onChange={e => { const p = providers.find(item => item.kind === e.target.value); edit({ ...form, provider: e.target.value, config: defaults(p) }); }}><option value="">{t('cd.chooseProvider')}</option>{providers.map(p => <option key={p.kind} value={p.kind}>{p.kind}</option>)}</select></> : null}
-      <label htmlFor="cd-management-account">{t('cd.managementAccount')}</label><select id="cd-management-account" required value={form.account} disabled={locked} onChange={e => { setDiscovery(undefined); setInspectError(''); const next = { ...form, account: e.target.value, config: { ...withoutProductionTarget(form.config), targetAccountKey: e.target.value, targetClusterUID: '' } }; edit(next); void inspect(next, eligibleAccounts.find(a => a.key === e.target.value)); }}><option value="">{t('cd.chooseAccount')}</option>{eligibleAccounts.map(a => <option key={a.key} value={a.key}>{a.name}</option>)}</select>
+      {providers.length > 1 ? <><label htmlFor="cd-provider-kind">{t('cd.provider')}</label><select id="cd-provider-kind" required value={form.provider} disabled={locked || Boolean(form.previous)} onChange={e => { const p = providers.find(item => item.kind === e.target.value); edit({ ...form, provider: e.target.value, config: defaults(p) }); }}><option value="">{t('cd.chooseProvider')}</option>{providers.map(p => <option key={p.kind} value={p.kind}>{providerName(p.kind)}</option>)}</select></> : null}
+      <label htmlFor="cd-management-account">{t('cd.managementAccount')}</label><select id="cd-management-account" required value={form.account} disabled={locked} onChange={e => { setDiscovery(undefined); setInspectError(''); const next = { ...form, account: e.target.value, config: { ...withoutProductionTarget(form.config), ...accountConfig(provider, e.target.value) } }; edit(next); void inspect(next, eligibleAccounts.find(a => a.key === e.target.value)); }}><option value="">{t('cd.chooseAccount')}</option>{eligibleAccounts.map(a => <option key={a.key} value={a.key}>{a.name}</option>)}</select>
       <Button type="button" disabled={locked} onClick={() => setAddingKubernetes(true)}>{t('cd.addKubernetesConnection')}</Button>
       {eligibleAccounts.length === 0 ? <p className="form-info">{t('cd.noAccount')}</p> : null}
       <Button type="button" disabled={locked || !account} onClick={() => void inspect()}>{t(inspecting ? 'cd.inspecting' : 'cd.inspect')}</Button>

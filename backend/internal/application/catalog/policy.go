@@ -99,6 +99,10 @@ func validateDriverInputShape(def resource.Definition) (map[string]any, error) {
 			if !ok || !fleetRegistrationName.MatchString(name) {
 				return nil, errors.New("fleetCluster must be a registered cluster name")
 			}
+		case key == "requiredAddons" && def.DriverType == resource.DriverExistingCluster:
+			if _, err := resource.RequiredAddons(values[key]); err != nil {
+				return nil, err
+			}
 		case key == "variables":
 		case key == "source":
 			return nil, fmt.Errorf("driverInputs.values.source is only supported for the Terraform driver")

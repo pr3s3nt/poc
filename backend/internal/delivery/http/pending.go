@@ -93,6 +93,11 @@ func (s *Server) writePendingError(w http.ResponseWriter, err error) {
 		writeCode(w, codeFleetDefinitionTarget, "")
 		return
 	}
+	var addons *pending.AddonsRequired
+	if errors.As(err, &addons) {
+		writeFailure(w, failure{code: codeAddonsRequired, params: map[string]string{"reason": codeAddonsRequired, "cluster": addons.Cluster, "addons": strings.Join(addons.Missing, ",")}})
+		return
+	}
 	var mismatch *pending.FleetTargetMismatch
 	if errors.As(err, &mismatch) {
 		writeFailure(w, failure{code: codeFleetTargetMismatch, params: map[string]string{"reason": codeFleetTargetMismatch, "plannerAccount": mismatch.PlannerAccount, "fleetCluster": mismatch.FleetCluster}})

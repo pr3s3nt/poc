@@ -3680,6 +3680,8 @@
   "promotion.fleetCluster": "Fleet cluster: {cluster}",
   "promotion.fleetMismatch": "The workload uses Kubernetes connection {account}, but Fleet targets cluster {cluster}.",
   "promotion.reason.FLEET_TARGET_MISMATCH": "The workload and Fleet targets do not match.",
+  "promotion.addonsRequired": "Cluster {cluster} lacks required add-ons in Ready state: {addons}. Install them under Infrastructure accounts › Cluster add-ons, then preview again.",
+  "promotion.reason.ADDONS_REQUIRED": "The target cluster lacks a required add-on.",
   "cd.fields.targetCluster": "Registered cluster",
   "cd.fields.targetClusterUID": "Verified cluster identity",
   "cd.fields.repositoryURL": "HTTPS Git repository",

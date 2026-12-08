@@ -6,7 +6,10 @@ import (
 	"orchestrator/internal/application/gitaccess"
 	"strings"
 
+	argocdadapter "orchestrator/internal/adapters/delivery/argocd"
 	fleetadapter "orchestrator/internal/adapters/delivery/fleet"
+	k8s "orchestrator/internal/adapters/kubernetes"
+	"orchestrator/internal/application/clustersetup"
 	gitadapter "orchestrator/internal/adapters/gitpublication"
 	githubhost "orchestrator/internal/adapters/repositoryhosting/github"
 	appdelivery "orchestrator/internal/application/delivery"
@@ -26,7 +29,7 @@ type deliveryStore interface {
 	persistence.OrganizationIdentityReader
 }
 
-func setupDelivery(opts Options, st persistence.Store, source execution.KubeconfigSource, creds credentials.Store, tf *terraformRuntime) (*appdelivery.Bindings, *appdelivery.Coordinator, error) {
+func setupDelivery(opts Options, st persistence.Store, source execution.KubeconfigSource, creds credentials.Store, tf *terraformRuntime, hub *clustersetup.Service) (*appdelivery.Bindings, *appdelivery.Coordinator, error) {
 	repo, ok := st.(deliveryStore)
 	if !ok {
 		return nil, nil, nil
@@ -48,7 +51,7 @@ func setupDelivery(opts Options, st persistence.Store, source execution.Kubeconf
 	hosts := &githubhost.Factory{Credentials: creds, Organizations: repo}
 	coordinator.Repositories = &appdelivery.Repositories{Store: repo, Hosts: hosts}
 	provider := &fleetadapter.Provider{Manager: &fleetadapter.Manager{Verifier: &fleetadapter.Verifier{KubectlPath: opts.KubectlPath, Credentials: source, Targets: appdelivery.Targets{Store: st, Identity: repo}}, Guard: coordinator.Guard, RecoveryGuard: coordinator.GuardRecovery}, Publishers: publishers, RepositoryHosts: hosts, StuckThreshold: opts.StuckPodThreshold}
-	provider.Manager.ReaderCredentials = func(ctx context.Context, b port.BindingVersion) ([]byte, error) {
+	readerCredentials := func(ctx context.Context, b port.BindingVersion) ([]byte, error) {
 		org, err := repo.GetOrganizationByID(ctx, b.OrganizationID)
 		if err != nil {
 			return nil, err
@@ -66,8 +69,22 @@ func setupDelivery(opts Options, st persistence.Store, source execution.Kubeconf
 		}
 		return creds.Get(ctx, org.Key, b.ID, b.WriterCredentialRef)
 	}
+	provider.Manager.ReaderCredentials = readerCredentials
 	if err := registry.Register("fleet", provider); err != nil {
 		return nil, nil, err
+	}
+	// ADR-044 §6: Argo CD delivery needs the Organization's hub (UC-19).
+	if hub != nil {
+		argo := &argocdadapter.Provider{Hub: hub, Cluster: &k8s.ClusterSetup{KubectlPath: opts.KubectlPath, Credentials: source, Connections: st},
+			Publishers: publishers, Management: appdelivery.Targets{Store: st, Identity: repo}, ReaderCredentials: readerCredentials,
+			Spoke: argocdadapter.KubectlSpoke{KubectlPath: opts.KubectlPath, Credentials: source}, Guard: coordinator.Guard, RecoveryGuard: coordinator.GuardRecovery,
+			OrganizationKey: func(ctx context.Context, id string) (string, error) {
+				org, err := repo.GetOrganizationByID(ctx, id)
+				return org.Key, err
+			}}
+		if err := registry.Register(argocdadapter.Kind, argo); err != nil {
+			return nil, nil, err
+		}
 	}
 	return service, coordinator, nil
 }

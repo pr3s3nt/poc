@@ -3680,6 +3680,8 @@
   "promotion.fleetCluster": "Cụm Fleet: {cluster}",
   "promotion.fleetMismatch": "Workload dùng kết nối Kubernetes {account}, nhưng Fleet trỏ tới cụm {cluster}.",
   "promotion.reason.FLEET_TARGET_MISMATCH": "Đích workload và đích Fleet không khớp.",
+  "promotion.addonsRequired": "Cụm {cluster} chưa có add-on bắt buộc ở trạng thái Sẵn sàng: {addons}. Cài trong Tài khoản hạ tầng › Thành phần cụm rồi xem trước lại.",
+  "promotion.reason.ADDONS_REQUIRED": "Cụm đích thiếu add-on bắt buộc.",
   "cd.fields.targetCluster": "Cluster đã đăng ký",
   "cd.fields.targetClusterUID": "Định danh cluster đã xác minh",
   "cd.fields.repositoryURL": "Git repository HTTPS",

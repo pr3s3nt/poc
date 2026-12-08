@@ -552,7 +552,7 @@ func (s *Service) addonHubObjects(ctx context.Context, org, key string, a Addon,
 	var servers []string
 	for _, sp := range spokes {
 		if sp.Status == StatusReady || sp.ConnectionKey == spoke.ConnectionKey {
-			servers = append(servers, spokeServer(sp))
+			servers = append(servers, SpokeServer(sp))
 		}
 	}
 	sort.Strings(servers)
@@ -583,7 +583,7 @@ func (s *Service) addonHubObjects(ctx context.Context, org, key string, a Addon,
 		}
 		source["helm"] = helm
 	}
-	dest := map[string]any{"server": spokeServer(spoke)}
+	dest := map[string]any{"server": SpokeServer(spoke)}
 	if a.Namespace != "" {
 		dest["namespace"] = a.Namespace
 	}
@@ -603,7 +603,8 @@ func chartsRepoURL(r Registry) string { return r.Host + "/" + r.Project + "/char
 
 func filesRepoURL(a Artifact, r Registry) string { return "oci://" + a.Repository(r) }
 
-func spokeServer(sp persistence.ArgoSpoke) string {
+// SpokeServer is the Argo CD destination server of a spoke.
+func SpokeServer(sp persistence.ArgoSpoke) string {
 	if sp.InCluster {
 		return inClusterServer
 	}
