@@ -25,6 +25,10 @@ function withoutProductionTarget(config: Record<string, string>): Record<string,
   return Object.fromEntries(Object.entries(config).filter(([key]) => !key.startsWith('production.')));
 }
 
+// Only a provider whose topology lives on the cluster (Fleet workspace and
+// target) has anything to discover; Argo CD takes its targets from Definitions.
+const discoverable = (p?: Provider) => Boolean(p?.fields.some(f => f.key === 'workspace' || f.key === 'targetCluster'));
+
 export function CDProvidersPage() {
   const [platformGit, setPlatformGit] = useState<{ tokenConfigured: boolean; url: string; username: string; repositoryOwner?: string }>();
   const [providers, setProviders] = useState<Provider[]>([]);
@@ -98,6 +102,7 @@ export function CDProvidersPage() {
   }
   async function inspect(nextForm = form, nextAccount = account) {
     if (!nextForm?.account || !nextForm.provider || !nextAccount || nextAccount.key !== nextForm.account) return;
+    if (!discoverable(providers.find(p => p.kind === nextForm.provider))) return;
     const current = generation.current; setBusy(true); setInspecting(true); setInspectError(''); setError('');
     try {
       const found = await inspectProvider(nextForm.provider, nextAccount, nextForm.config);
@@ -239,7 +244,7 @@ export function CDProvidersPage() {
       <label htmlFor="cd-management-account">{t('cd.managementAccount')}</label><select id="cd-management-account" required value={form.account} disabled={locked} onChange={e => { setDiscovery(undefined); setInspectError(''); const next = { ...form, account: e.target.value, config: { ...withoutProductionTarget(form.config), ...accountConfig(provider, e.target.value) } }; edit(next); void inspect(next, eligibleAccounts.find(a => a.key === e.target.value)); }}><option value="">{t('cd.chooseAccount')}</option>{eligibleAccounts.map(a => <option key={a.key} value={a.key}>{a.name}</option>)}</select>
       <Button type="button" disabled={locked} onClick={() => setAddingKubernetes(true)}>{t('cd.addKubernetesConnection')}</Button>
       {eligibleAccounts.length === 0 ? <p className="form-info">{t('cd.noAccount')}</p> : null}
-      <Button type="button" disabled={locked || !account} onClick={() => void inspect()}>{t(inspecting ? 'cd.inspecting' : 'cd.inspect')}</Button>
+      {discoverable(provider) ? <Button type="button" disabled={locked || !account} onClick={() => void inspect()}>{t(inspecting ? 'cd.inspecting' : 'cd.inspect')}</Button> : null}
       {inspecting ? <p role="status">{t('cd.inspecting')}</p> : null}
       {inspectError ? <p className="form-error" role="alert">{inspectError}</p> : null}
       {(provider?.fields ?? []).filter(f => !f.advanced).map(field)}
