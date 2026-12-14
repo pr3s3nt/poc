@@ -57,8 +57,8 @@ func TestRetirePublicRoutesUpgradeFromPopulatedVersionNine(t *testing.T) {
 	if scalar[string](t, owner, `SELECT installation_id::text FROM schema_baseline`) != "11111111-1111-4111-8111-111111111111" {
 		t.Fatal("installation identity changed")
 	}
-	if scalar[int](t, owner, `SELECT count(*) FROM schema_upgrade_history`) != 12 {
-		t.Fatal("history not advanced to 12")
+	if scalar[int](t, owner, `SELECT count(*) FROM schema_upgrade_history`) != 13 {
+		t.Fatal("history not advanced to 13")
 	}
 	for table, columns := range map[string]string{
 		"organizations": "id,organization_key,name", "applications": "id,application_key,organization_id,name,version,status",

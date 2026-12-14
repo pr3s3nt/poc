@@ -1,0 +1,60 @@
+@startuml
+title UC-19 - Cum quan tri, cum dich va thanh phan cum (HUB, SPK, ADD)
+autonumber
+actor "Platform Engineer" as PE
+boundary "Tai khoan ha tang / Thanh phan cum" as UI
+boundary ClusterSetupController as API
+control "HubService / SpokeService / AddonService" as Svc
+control ClusterOperationRunner as Runner
+database ClusterSetupRepository as Repo
+entity "AddonCatalog + RegistrySettings" as Catalog
+participant "Harbor" as Harbor
+participant "Hub cluster" as Hub
+participant "Spoke cluster" as Spoke
+
+== Cum quan tri ==
+PE -> UI: Dat lam cum quan tri
+UI -> API: POST hub preview
+API -> Svc: Preview(connection)
+Svc -> Repo: Snapshot hub/spokes/connection
+Svc -> Hub: Read existing Argo CD (version, owner label)
+Svc -> Catalog: Argo CD manifest + Harbor references
+Svc -> Harbor: Artifacts present?
+Svc --> UI: token, objects, missing artifacts, detected [HUB-01]
+PE -> UI: Xac nhan
+UI -> API: POST hub apply(token)
+API -> Runner: Start operation (owner, fence) [HUB-02]
+Runner -> Hub: Server-side apply Argo CD
+Runner -> Hub: Wait Deployments/StatefulSets available
+Runner -> Repo: Receipt, hub READY [HUB-03]
+
+== Cum dich ==
+PE -> UI: Ket noi lam cum dich (dia chi)
+UI -> API: POST spoke preview
+API -> Svc: Check SAN, kube-system UID [SPK-02]
+Svc --> UI: token, checks, objects
+UI -> API: POST spoke apply(token)
+API -> Runner: Start operation
+Runner -> Spoke: argocd-manager SA, ClusterRoleBinding, token [SPK-03]
+Runner -> Hub: Argo CD cluster Secret
+Runner -> Hub: Probe Job GET /version via address [SPK-04]
+alt probe ok
+  Runner -> Repo: Receipt, spoke READY
+else rejected
+  Runner -> Spoke: UID-guarded delete of new objects
+  Runner -> Hub: UID-guarded delete of cluster Secret
+  Runner -> Repo: spoke REJECTED(reason) [ERR-03]
+end
+
+== Thanh phan cum ==
+PE -> UI: Cai / nang cap / nhan quan ly / go add-on
+UI -> API: POST addon preview
+API -> Svc: Detect status, in-use probe, Harbor presence [ADD-01]
+Svc --> UI: token, changes, blockers
+UI -> API: POST addon apply(token)
+API -> Runner: Start operation
+Runner -> Hub: AppProject orchestrator-addons + Application (Harbor, pinned) [ADD-02]
+Runner -> Hub: Wait Synced/Healthy
+Runner -> Spoke: Add-on workloads ready [ADD-03]
+Runner -> Repo: Receipt, add-on READY
+@enduml

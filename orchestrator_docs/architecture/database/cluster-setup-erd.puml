@@ -1,0 +1,94 @@
+@startuml cluster-setup-erd
+' ADR-044 / UC-19, schema version 13. Supplements erd.puml.
+hide circle
+skinparam linetype ortho
+entity organizations {
+  * id : uuid <<PK>>
+}
+entity connections {
+  * id : uuid <<PK>>
+  * organization_id : uuid <<FK>>
+}
+entity platform_registry_settings {
+  * organization_id : uuid <<PK,FK>>
+  --
+  host : text
+  project : text
+  ca_pem : text
+  robot_username : text
+  robot_credential_ref : text <<opaque>>
+  version : bigint <<CAS>>
+  updated_at : timestamptz
+  updated_by : text
+}
+entity argocd_hubs {
+  * organization_id : uuid <<PK,FK>>
+  * connection_id : uuid <<FK>>
+  --
+  connection_version : bigint
+  status : text
+  ownership : text
+  catalog_version : text
+  installed_version : text
+  receipt : jsonb
+  reason_code : text
+  version : bigint <<CAS>>
+}
+entity argocd_spokes {
+  * id : uuid <<PK>>
+  * organization_id : uuid <<FK>>
+  * connection_id : uuid <<FK>>
+  --
+  in_cluster : boolean
+  address : text
+  cluster_uid : text
+  status : text
+  receipt : jsonb
+  checked_at : timestamptz
+  version : bigint <<CAS>>
+  <<UQ organization_id, connection_id>>
+}
+entity cluster_addons {
+  * id : uuid <<PK>>
+  * organization_id : uuid <<FK>>
+  * connection_id : uuid <<FK>>
+  --
+  addon_key : text
+  catalog_version : text
+  installed_version : text
+  ownership : text
+  status : text
+  application_uid : text
+  receipt : jsonb
+  version : bigint <<CAS>>
+  <<UQ organization_id, connection_id, addon_key>>
+}
+entity cluster_operations {
+  * id : uuid <<PK>>
+  * organization_id : uuid <<FK>>
+  * connection_id : uuid <<FK>>
+  --
+  kind : text
+  subject : text
+  request_digest : text <<UQ per org>>
+  actor : text
+  status : text
+  owner : text
+  fence : bigint
+  lease_until : timestamptz
+  steps : jsonb
+  checkpoint : jsonb
+  reason_code : text
+  finished_at : timestamptz
+}
+organizations ||--o| platform_registry_settings : internal registry
+organizations ||--o| argocd_hubs : at most one hub
+connections ||--o| argocd_hubs : hub cluster
+connections ||--o| argocd_spokes : target cluster
+connections ||--o{ cluster_addons : add-ons
+connections ||--o{ cluster_operations : changes
+note bottom of cluster_operations
+ Partial unique: one RUNNING per (organization_id, connection_id).
+ Composite (connection_id, organization_id) FKs; no cascade from connections.
+end note
+@enduml

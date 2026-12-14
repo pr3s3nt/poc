@@ -514,3 +514,18 @@ explicit platform default action; it does not prove a live deployment or reposit
 creation permission beyond the adapter's read-only checks.
 
 Shared CD Git derives repository ownership from the explicit account/group URL scope in Platform Settings (for example `https://github.com/my-team`). Host-only and repository-specific scopes do not define an eligible owner. Settings displays the derived destination with guidance; CD hides owner authoring for shared Git and shows the inherited destination. Registration resolves this value server-side before validation, overriding any submitted owner. Authentication username is never assumed to be the owner. Existing binding versions retain their pinned owner; changed destinations apply when registering a new version. No separate owner column or schema migration is needed.
+
+## Argo CD roles and provider — ADR-044 (issue #74)
+
+- **CD-ARGO-01:** A Kubernetes Internal account may be the Organization's single
+  **cụm quản trị (hub)** and/or a **cụm đích (spoke)**. Role assignment, Argo CD
+  installation, spoke registration and cluster add-ons are specified in
+  [UC-19](../UC-19/specification.md). Roles never change the account credential,
+  its verification or Terraform placement.
+- **CD-ARGO-02:** CD configuration offers provider **Argo CD** (preselected when a
+  hub is READY) and **Fleet**. Argo CD needs only a Git Connection; the hub comes
+  from the Organization and the target cluster from the existing-cluster
+  Definition, whose account must be a READY spoke. Fleet bindings (CD-04..12)
+  are unchanged.
+- **CD-ARGO-03:** The Argo CD account list shows a **Vai trò CD** column; account
+  detail shows the Argo CD section and the **Thành phần cụm** tab (UC-19 screens).

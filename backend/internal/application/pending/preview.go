@@ -42,6 +42,91 @@ type PromotionImage struct {
 	After     string `json:"after,omitempty"`
 }
 
+// AddonsRequired blocks a Preview whose target cluster lacks a READY add-on
+// its existing-cluster Definition requires (UC-19 BR-07).
+type AddonsRequired struct {
+	Cluster string
+	Missing []string
+}
+
+func (e *AddonsRequired) Error() string {
+	return "the target cluster lacks required add-ons: " + strings.Join(e.Missing, ", ")
+}
+
+// checkRequiredAddons reads the platform's add-on records; it never calls
+// the cluster, so Preview stays a read of recorded state.
+func checkRequiredAddons(ctx context.Context, st persistence.Store, org string, placement planning.Placement, definitions []resource.Definition) error {
+	if placement.Source != planning.PlacementWorkloadReference || placement.Provider != planning.ClusterExisting || placement.Account == "" {
+		return nil
+	}
+	var required []string
+	for _, def := range definitions {
+		if def.Key == placement.ClusterDefinition {
+			required = def.RequiredAddons()
+			break
+		}
+	}
+	if len(required) == 0 {
+		return nil
+	}
+	ready := map[string]bool{}
+	if repo, ok := st.(persistence.ClusterSetupRepository); ok {
+		addons, err := repo.ListClusterAddons(ctx, org, placement.Account)
+		if err != nil {
+			return err
+		}
+		for _, a := range addons {
+			ready[a.AddonKey] = a.Status == "READY"
+		}
+	}
+	var missing []string
+	for _, key := range required {
+		if !ready[key] {
+			missing = append(missing, key)
+		}
+	}
+	if len(missing) > 0 {
+		return &AddonsRequired{Cluster: placement.Account, Missing: missing}
+	}
+	return nil
+}
+
+// ArgoTargetUnavailable blocks a Preview of an Argo CD Environment whose hub
+// or target spoke is not READY (UC-19, ADR-044 §6).
+type ArgoTargetUnavailable struct {
+	Reason  string // HUB_NOT_READY or SPOKE_NOT_READY
+	Cluster string
+}
+
+func (e *ArgoTargetUnavailable) Error() string {
+	return "the Argo CD target is not ready: " + e.Reason
+}
+
+// checkArgoTarget reads the recorded hub and spoke status only.
+func checkArgoTarget(ctx context.Context, st persistence.Store, org string, placement planning.Placement) error {
+	if placement.Source != planning.PlacementWorkloadReference || placement.Account == "" {
+		return nil
+	}
+	repo, ok := st.(persistence.ClusterSetupRepository)
+	if !ok {
+		return &ArgoTargetUnavailable{Reason: "HUB_NOT_READY"}
+	}
+	hub, err := repo.GetArgoHub(ctx, org)
+	if err != nil || hub.Status != "READY" {
+		return &ArgoTargetUnavailable{Reason: "HUB_NOT_READY"}
+	}
+	spokes, err := repo.ListArgoSpokes(ctx, org)
+	if err != nil {
+		return err
+	}
+	for _, sp := range spokes {
+		if sp.ConnectionKey == placement.Account && sp.Status == "READY" {
+			return nil
+		}
+	}
+	return &ArgoTargetUnavailable{Reason: "SPOKE_NOT_READY", Cluster: placement.Account}
+}
+
 type FleetTargetMismatch struct {
 	PlannerAccount string
 	FleetCluster   string
@@ -262,6 +347,12 @@ func (s *Service) previewInWithSource(ctx context.Context, st persistence.Store,
 	deliveryPin, err := deliveryapp.PinForPreview(ctx, st, app.OrganizationKey, env)
 	if err != nil {
 		return Preview{}, err
+	}
+	providerKind := ""
+	if !s.simulation {
+		if providerKind, err = deliveryapp.SelectedProvider(ctx, st, app.OrganizationKey, env); err != nil {
+			return Preview{}, err
+		}
 	}
 	deliveryPending := env.DesiredDelivery.Effective() != env.AppliedDelivery.Effective()
 
@@ -525,6 +616,14 @@ func (s *Service) previewInWithSource(ctx context.Context, st persistence.Store,
 		}
 		change := Change{Rendering: plan.Rendering[id], WorkloadID: id, Action: action, Delta: plan.Delta, Resources: plan.Classification, ResourceIntents: plan.ResourceIntents(baselines.Reader()), Placements: plan.PlacementList(), PlanHash: plan.PlanHash}
 		for _, placement := range change.Placements {
+			if providerKind == "argocd" {
+				if err := checkArgoTarget(ctx, st, app.OrganizationKey, placement); err != nil {
+					return Preview{}, err
+				}
+			}
+			if err := checkRequiredAddons(ctx, st, app.OrganizationKey, placement, definitions); err != nil {
+				return Preview{}, err
+			}
 			if deliveryPin.DefinitionTargets && placement.Source == planning.PlacementWorkloadReference {
 				var cluster string
 				for _, def := range definitions {

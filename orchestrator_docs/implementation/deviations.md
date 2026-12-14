@@ -841,3 +841,13 @@ such selector, as specified by [UC-01](../usecase/UC-01/specification.md) and
 [ADR-016](../architecture/decisions/ADR-016-definition-selected-workload-targets.md).
 The help article describes the available workflow. The existing form copy is
 outside issue #93's scope.
+
+## IMP-074 — Argo CD provider gaps (issue #74, 2026-12-08)
+
+The `argocd` provider does not yet implement the Fleet-only recovery
+extensions: stuck Pod recovery, pending-prune review and release sweep. Its
+withdrawal and guarded prune follow ADR-044 §6. A private Git CA is refused
+with `GIT_CA_UNSUPPORTED` until the hub's shared TLS ConfigMap has an owner.
+When two Environments share one repository and one is withdrawn while the
+other is submitting, the repository Secret can be released between the
+other's apply and its Application read; the next submission re-applies it.

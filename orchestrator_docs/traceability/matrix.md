@@ -9,6 +9,17 @@ last_reviewed: 2026-11-18
 
 Mỗi main-flow step được ánh xạ tới operation, PlantUML sequence, class/method, persistence/state và planned test. `OC-nn` tham chiếu `architecture/contracts/operation-contracts.md`.
 
+## Argo CD hub-and-spoke — UC-19, ADR-044 (designed 2026-12-08)
+
+Implementation and validation columns are filled as issue #74 phases land.
+
+| Requirement | Implementation | Validation |
+|---|---|---|
+| UC-19 HUB-01..03, BR-01..03, BR-05..06: hub Preview/install/adopt/upgrade | Planned: cluster setup service, Kubernetes apply adapter | Planned: unit + PostgreSQL integration; kind acceptance on poc112-stg |
+| UC-19 SPK-01..04, ERR-03, BR-04: spoke registration and address checks | Planned: spoke service, Argo CD objects adapter, probe Job | Planned: unit; kind acceptance poc112-stg/prd incl. node restart |
+| UC-19 ADD-01..03, ERR-06, BR-07: add-ons through Argo CD | Planned: add-on catalog/service | Planned: unit; kind acceptance with Harbor |
+| UC-04 CD-ARGO-01..03, ADR-044 §6: `argocd` delivery provider | Planned: `adapters/delivery/argocd` | Planned: provider conformance shared with Fleet; Staging→Production promotion on kind |
+
 ## Custom workload runtime — 2026-11-06
 
 | Requirement | Implementation | Validation |

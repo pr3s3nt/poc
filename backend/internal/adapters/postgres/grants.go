@@ -29,10 +29,13 @@ type grant struct {
 	columns   []string
 }
 
+// clusterSetupTables are the ADR-044 Argo CD and add-on tables (migration 13).
+var clusterSetupTables = []string{"platform_registry_settings", "argocd_hubs", "argocd_spokes", "cluster_addons", "cluster_operations"}
+
 // productTables are the Console's product tables. The Console reads and
 // writes them as its commands and queries need (CRUD); the State login has no
 // privilege on them beyond the scope columns listed in stateGrants.
-var productTables = []string{
+var productTables = append([]string{
 	"platform_git_settings",
 	"organizations", "user_accounts", "sessions", "connections", "applications",
 	"secret_store_connections", "environments", "environment_operations",
@@ -43,7 +46,7 @@ var productTables = []string{
 	"configuration_revision_entries", "workload_drafts", "workload_instances",
 	"deployment_workloads",
 	"telemetry_sources", "telemetry_logs", "telemetry_samples", "telemetry_events",
-}
+}, clusterSetupTables...)
 
 // consoleInstanceColumns and consoleAttemptColumns are the only instance and
 // attempt columns the Console may read (the safe Deployment progress

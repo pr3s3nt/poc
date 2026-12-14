@@ -1,0 +1,51 @@
+@startuml
+title UC-19 - View of participating classes
+skinparam classAttributeIconSize 0
+class ClusterSetupController <<boundary>> {
+  +hubPreview() / hubApply()
+  +spokePreview() / spokeApply() / spokeDisconnect()
+  +addons() / addonPreview() / addonApply()
+}
+class HubService <<control>>
+class SpokeService <<control>>
+class AddonService <<control>>
+class ClusterOperationRunner <<control>> {
+  owner, fence, lease
+  checkpoint()
+  observeUnknown()
+}
+class AddonCatalog <<entity>> {
+  version
+  argocd manifest
+  addons[]
+  harborReference()
+}
+class RegistrySettings <<entity>> {
+  harborHost, project, caBundle
+  robotCredentialRef
+}
+class ClusterSetupRepository <<entity>> {
+  argocd_hubs
+  argocd_spokes
+  cluster_addons
+  cluster_operations
+}
+class KubernetesClient <<adapter>>
+class ArgoCDObjects <<adapter>>
+class HarborReader <<adapter>>
+
+ClusterSetupController --> HubService
+ClusterSetupController --> SpokeService
+ClusterSetupController --> AddonService
+HubService --> ClusterOperationRunner
+SpokeService --> ClusterOperationRunner
+AddonService --> ClusterOperationRunner
+HubService --> AddonCatalog
+AddonService --> AddonCatalog
+AddonCatalog --> RegistrySettings
+HubService --> HarborReader
+AddonService --> HarborReader
+ClusterOperationRunner --> ClusterSetupRepository
+ClusterOperationRunner --> KubernetesClient
+ClusterOperationRunner --> ArgoCDObjects
+@enduml

@@ -3,6 +3,7 @@ import { api, ApiError } from '../../shared/api/client';
 import { Button } from '../../shared/ui/Button';
 import { PasswordInput } from '../../shared/ui/PasswordInput';
 import { t } from '../../shared/i18n';
+import { RegistrySettings } from './argocd/RegistrySettings';
 
 type Settings = { repositoryOwner?: string; url: string; username: string; authenticated: boolean; caPem: string; tokenConfigured: boolean; version: number; updatedAt?: string };
 type Draft = Settings & { token: string; repositoryUrl: string; ref: string };
@@ -113,5 +114,6 @@ export function PlatformSettingsPage() {
           <Button type="submit" tone="primary" disabled={pending !== null || stale}>{t(pending === 'save' ? 'platform.git.saving' : 'platform.git.save')}</Button>
         </div>
       </form>}
+    <div className="platform-settings-section"><RegistrySettings /></div>
   </section>;
 }

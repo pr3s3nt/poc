@@ -71,6 +71,8 @@ const (
 	codeStaleVersion              = "STALE_VERSION"
 	codeFleetDefinitionTarget     = "FLEET_DEFINITION_TARGET_UNAVAILABLE"
 	codeFleetTargetMismatch       = "FLEET_TARGET_MISMATCH"
+	codeAddonsRequired            = "ADDONS_REQUIRED"
+	codeArgoTargetUnavailable     = "ARGOCD_TARGET_UNAVAILABLE"
 	codePromotionBlocked          = "PROMOTION_BLOCKED"
 	codeStalePreview              = "STALE_PREVIEW"
 	codeEnvironmentBusy           = "ENVIRONMENT_BUSY"
@@ -108,6 +110,7 @@ const (
 	codeServiceUnavailable        = "SERVICE_UNAVAILABLE"
 	codeDiagnosticScope           = "DIAGNOSTIC_SCOPE_INVALID"
 	codeDiagnosticBusy            = "BUSY"
+	codeClusterBusy               = "CLUSTER_BUSY"
 	codeInternal                  = "INTERNAL_ERROR"
 	// Git render bundles (ADR-021, contract RB-C07).
 	codeRenderSourceInvalid       = "RENDER_SOURCE_INVALID"
@@ -160,6 +163,8 @@ var publicErrors = map[string]publicError{
 	codeStaleVersion:                    {http.StatusConflict, "the data changed since it was loaded"},
 	codeFleetDefinitionTarget:           {http.StatusUnprocessableEntity, "the cluster Definition must select a verified Fleet registration for this environment"},
 	codeFleetTargetMismatch:             {http.StatusUnprocessableEntity, "workload placement does not match the Fleet target"},
+	codeAddonsRequired:                  {http.StatusUnprocessableEntity, "the target cluster lacks a required add-on"},
+	codeArgoTargetUnavailable:           {http.StatusUnprocessableEntity, "the Argo CD hub or target spoke is not ready"},
 	codePromotionBlocked:                {http.StatusUnprocessableEntity, "the release cannot be promoted"},
 	codeStalePreview:                    {http.StatusConflict, "the preview is stale"},
 	codeEnvironmentBusy:                 {http.StatusConflict, "the environment is busy with another operation"},
@@ -197,6 +202,7 @@ var publicErrors = map[string]publicError{
 	codeServiceUnavailable:              {http.StatusServiceUnavailable, "a required service is not available"},
 	codeDiagnosticScope:                 {http.StatusUnprocessableEntity, "the diagnostic scope is not valid"},
 	codeDiagnosticBusy:                  {http.StatusConflict, "this account already has an active diagnostic run"},
+	codeClusterBusy:                     {http.StatusConflict, "the cluster has another active operation"},
 	codeInternal:                        {http.StatusInternalServerError, "the request failed"},
 	codeRenderSourceInvalid:             {http.StatusBadRequest, "the Git source URL, directory or reference is not valid"},
 	codeTemplateSourceInvalid:           {http.StatusBadRequest, "the render bundle is not valid"},
@@ -252,7 +258,7 @@ var (
 		string(planning.StageSchedule): true,
 	}
 	trustedReasons = map[string]bool{
-		"FLEET_TARGET_MISMATCH": true, "INVALID_SOURCE": true, "NO_CURRENT_RELEASE": true, "IMAGE_DIGEST_REQUIRED": true,
+		"FLEET_TARGET_MISMATCH": true, "ADDONS_REQUIRED": true, "HUB_NOT_READY": true, "SPOKE_NOT_READY": true, "INVALID_SOURCE": true, "NO_CURRENT_RELEASE": true, "IMAGE_DIGEST_REQUIRED": true,
 		"WORKLOAD_CONFIGURATION": true, "PRODUCTION_CONFIGURATION": true, "PRODUCTION_PENDING_CHANGES": true, "PRODUCTION_TARGET_REQUIRED": true,
 		planning.ReasonWorkloadExists: true, planning.ReasonWorkloadNotCurrent: true, planning.ReasonBeforeMismatch: true,
 		planning.ReasonUnconfigured:     true,
@@ -277,6 +283,8 @@ type failure struct {
 // and the recovery result DTO. They never replace code, error, field or params.
 var extraKeys = []string{"operation", "recovery", "blockers", "references"}
 
+var addonList = regexp.MustCompile(`^[a-z0-9-]{1,63}(,[a-z0-9-]{1,63}){0,15}$`)
+
 // safeParams keeps only allow-listed planner stage/reason values.
 func safeParams(in map[string]string) map[string]string {
 	out := map[string]string{}
@@ -291,6 +299,12 @@ func safeParams(in map[string]string) map[string]string {
 	}
 	if in["reason"] == "FLEET_TARGET_MISMATCH" && technicalID.MatchString(in["plannerAccount"]) && technicalID.MatchString(in["fleetCluster"]) {
 		out["plannerAccount"], out["fleetCluster"] = in["plannerAccount"], in["fleetCluster"]
+	}
+	if in["reason"] == "SPOKE_NOT_READY" && technicalID.MatchString(in["cluster"]) {
+		out["cluster"] = in["cluster"]
+	}
+	if in["reason"] == "ADDONS_REQUIRED" && technicalID.MatchString(in["cluster"]) && addonList.MatchString(in["addons"]) {
+		out["cluster"], out["addons"] = in["cluster"], in["addons"]
 	}
 	if in["reason"] == "WORKLOAD_CONFIGURATION" && technicalID.MatchString(in["workload"]) {
 		switch in["detail"] {

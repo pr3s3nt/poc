@@ -37,6 +37,8 @@ describe('console routes', () => {
     expect(href({ name: 'driver-accounts' })).toBe('/ui/platform/driver-accounts');
     expect(href({ name: 'driver-accounts', account: 'a/b' })).toBe('/ui/platform/driver-accounts?account=a%2Fb');
     expect(parseRoute('/ui/platform/connections')).toEqual({ name: 'driver-accounts' });
+    expect(parseRoute('/ui/platform/driver-accounts?account=poc&tab=addons')).toEqual({ name: 'driver-accounts', account: 'poc', tab: 'addons' });
+    expect(href({ name: 'driver-accounts', account: 'poc', tab: 'addons' })).toBe('/ui/platform/driver-accounts?account=poc&tab=addons');
   });
 
   it('routes the Admin user management and the account page (UC-00)', () => {

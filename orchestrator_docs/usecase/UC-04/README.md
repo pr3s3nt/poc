@@ -28,6 +28,9 @@ Specification/realization định nghĩa yêu cầu, không chứng minh impleme
 
 UI: [screens](ui/screens.md), [states](ui/states.md), [HTTP mapping](ui/api-mapping.md).
 
+Argo CD hub/spoke roles and cluster add-ons: [UC-19](../UC-19/README.md),
+[ADR-044](../../architecture/decisions/ADR-044-argocd-hub-and-spoke.md).
+
 ## Implementation entry points
 
 - [`shared credential design`](../../architecture/connection-credentials.md)
