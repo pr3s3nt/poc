@@ -23,48 +23,63 @@ conversation 2026-12-14/15. This record replaces
 | 2026-12-14 | Remove hub/spoke and cluster add-ons entirely (catalog, Harbor mirror, `requiredAddons`). Add-ons are platform-team work outside the Console. |
 | 2026-12-14 | Database migrations run as an **init container** of the workload, not as a delivered Job, for every CD provider including Fleet. Only test applications exist, so no compatibility path for delivered Jobs is kept beyond removing them. |
 | 2026-12-14 | Work directly on `main`; acceptance on the Console running on the kind cluster. |
+| 2026-12-15 | Keep one deploy repository per application. Argo CD finds Environments through an **index repository** the Console writes, not by listing repositories (the SCM provider generator of Argo CD scans only GitHub organizations) and not through one shared GitOps repository. |
 
 ## 1. Responsibilities
 
 | Who | Does |
 |---|---|
-| Platform team (once, outside the Console) | Installs Argo CD; registers every target cluster (`argocd cluster add` or a cluster Secret); creates the AppProject, repository credential template and the ApplicationSet shown by the Console; grants the Console a read-only account to the Argo CD namespace. |
-| Console | Writes each Environment's manifests and its Environment file into the application's deploy repository; reads the Environment's Application status with the read-only account; reads rollout and removes retained objects on the target cluster with the existing infrastructure account (UC-04). |
-| Argo CD | Generates one Application per Environment from the Environment files and syncs it to the declared cluster and namespace. |
+| Platform team (once, outside the Console) | Installs Argo CD; registers every target cluster (`argocd cluster add` or a cluster Secret); creates the index repository, the AppProject, the repository credential template and the ApplicationSet shown by the Console; grants the Console a read-only account to the Argo CD namespace. |
+| Console | Writes each Environment's manifests into the application's deploy repository and its Environment entry into the index repository; reads the Environment's Application status with the read-only account; reads rollout and removes retained objects on the target cluster with the existing infrastructure account (UC-04). |
+| Argo CD | Generates one Application per Environment from the index entries and syncs it to the declared cluster and namespace. |
 
 Runbook: [Argo CD GitOps for the platform team](../../operations/argocd-gitops.md).
 
-## 2. Deploy repository layout
+## 2. Repository layout
 
 The per-application repository and publication rules of
 [ADR-033](ADR-033-platform-managed-delivery.md) are unchanged. On the
-configured branch:
+configured branch of the deploy repository:
 
 ```text
-argocd/<env>/application.json           Environment file (nonsecret)
 environments/<env>/app/...              Environment bundle (ADR-042)
 environments/<env>/routes/<name>/route/ route unit
 environments/<env>/<workload>/<phase>/  per-workload units
 ```
 
-The Environment file is
-`{"application": "<Argo CD Application name>", "cluster": "<Argo CD cluster name>", "namespace": "<namespace>", "directory": "environments/<env>"}`.
-It lives outside `environments/` so Argo CD never reads it as a manifest, in
-its own directory because a publication replaces one directory. The
-Application name is `<repository name>-<env>`; repository names are unique per
-Git owner, so names do not collide in one Argo CD. The Console publishes the
-file before the first unit of the Environment and whenever its content changes,
-and deletes it after the last unit of the Environment is withdrawn.
+The **index repository** belongs to the platform team: one repository under the
+same Git owner as the deploy repositories (default name `orch-argocd-index`,
+branch `main`, created with an initial commit). The Git Connection must be able
+to write it. It holds one directory per Environment, because a publication
+replaces one directory:
+
+```text
+applications/<application>/application.json
+```
+
+with the nonsecret **Environment entry**
+`{"application": "<name>", "cluster": "<Argo CD cluster name>", "directory": "environments/<env>", "namespace": "<namespace>", "repoURL": "<deploy repository>", "revision": "<branch>"}`.
+The Application name is `<deploy repository name>-<env>`; repository names are
+unique per Git owner, so names do not collide in one Argo CD.
+
+The Console publishes the entry before the first unit of the Environment and
+whenever its content changes, and deletes it after the last unit of the
+Environment is withdrawn. Environments of different applications write the
+index concurrently; each writes only its own directory, so a rejected
+non-fast-forward push is retried on the new head (at most five times).
+Anyone able to write the index can point an Application at another repository
+or cluster; the AppProject (runbook §4) limits sources and destinations.
 
 ## 3. ApplicationSet (platform-owned, sample shown by the Console)
 
-One ApplicationSet with a matrix of the SCM provider generator (repositories of
-the Git owner whose name starts with the configured prefix) and the Git files
-generator on `argocd/*/application.json`. The template uses
-`directory.recurse: true`, `destination.name` from the file, the Environment
-namespace, `CreateNamespace=false`, automated sync with **`prune: false`** and
-`selfHeal: true`, and the ApplicationSet uses
+One ApplicationSet with the Git files generator on
+`applications/*/application.json` of the index repository. The template takes
+the repository, branch, directory, cluster and namespace from the entry, uses
+`directory.recurse: true`, `CreateNamespace=false`, automated sync with
+**`prune: false`** and `selfHeal: true`, and the ApplicationSet uses
 **`preserveResourcesOnDeletion: true`**. Namespaces stay Terraform-owned.
+Argo CD needs read access to the index and deploy repositories only; no token
+to list repositories.
 
 Consequences of `prune: false`: an object removed from Git stays on the cluster
 (`requiresPruning`) until the Console removes it by UID (ADR-042 guarded
@@ -87,22 +102,25 @@ prune. CD configuration fields:
   namespace. The platform team grants it read-only RBAC; the Console never
   writes through it.
 - **Argo CD namespace** — default `argocd`.
+- **Index repository** — repository name under the Git owner, default
+  `orch-argocd-index`.
 - **Cluster mapping** — for each infrastructure account used by
   existing-cluster Definitions, the cluster name registered in Argo CD. A target
   account without a mapping is refused in Preview (`ARGOCD_CLUSTER_UNMAPPED`).
 
 Verification lists Applications in the namespace with the Argo CD account
-(`ARGOCD_READ_FAILED` otherwise) and checks the Git writer as today.
+(`ARGOCD_READ_FAILED` otherwise) and checks that the Git Connection can write
+the index repository (`ARGOCD_INDEX_UNAVAILABLE` otherwise).
 
-**Submit** publishes the Environment file when needed, then the unit tree, and
+**Submit** publishes the Environment entry when it differs, then the unit tree, and
 records the commit and submit time. No object is created in Argo CD.
 
 **Observe** (read-only):
 
 1. Read Application `<repository>-<env>`. Missing → Pending with reason
    `ARGOCD_APPLICATION_MISSING` (ApplicationSet not installed or not yet
-   generated). Its source repository, directory and destination namespace must
-   match the Environment file, otherwise ownership error.
+   generated). Its source repository, revision, directory and destination
+   namespace must match the Environment entry, otherwise ownership error.
 2. Application conditions (`ComparisonError`, `InvalidSpecError`, …) or a
    failed/errored sync operation started after the submit time → Degraded with
    reason `ARGOCD_SYNC_FAILED` (or `ARGOCD_FORBIDDEN`); Argo CD's message is
@@ -121,7 +139,7 @@ newer commit to other paths does not change this unit's objects.
 no longer manages the unit's objects (absent from the Application resources or
 marked `requiresPruning`, or the Application is gone). Only then is management
 stopped and retained objects may be removed by UID. When no unit remains under
-`environments/<env>/`, the Environment file is deleted too; the ApplicationSet
+`environments/<env>/`, the index entry is deleted too; the ApplicationSet
 then deletes the Application and preserves resources.
 
 Argo CD polls Git every three minutes by default. The runbook recommends a Git
@@ -164,8 +182,11 @@ on a cluster are not removed by the Console; the platform team removes them
 
 ## Consequences
 
-- Each application needs no manual Argo CD step: a new repository with an
-  Environment file is picked up by the ApplicationSet.
+- Each application needs no manual Argo CD step: a new index entry is picked up
+  by the ApplicationSet. Works with any Git owner (user or organization) and
+  any Git host Argo CD can clone.
+- The index repository is shared: the platform team protects it like any
+  GitOps repository and keeps hand edits out of `applications/`.
 - The Console keeps readiness, failure reporting and guarded cleanup, at the
   cost of a read-only account to Argo CD and the existing target-cluster
   accounts.

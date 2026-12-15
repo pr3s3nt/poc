@@ -1412,12 +1412,12 @@ unchanged drafts are checked by `e2e/scenarios/workload-template-versions/`.
 | Concern | Code |
 |---|---|
 | Environment release staging and completion | [`deployment/release.go`](../../backend/internal/application/deployment/release.go), batch flush in [`pending/deploy.go`](../../backend/internal/application/pending/deploy.go) |
-| `app`/`migrate` units, composition, retained secrets, Job naming, secret preparation | [`delivery/environment.go`](../../backend/internal/application/delivery/environment.go) |
+| `app` unit, composition, retained secrets, withdrawal of a legacy `migrate` unit (ADR-045) | [`delivery/environment.go`](../../backend/internal/application/delivery/environment.go) |
 | Fixed workload KV v2 path, version reuse, workload role | [`vault/versioned.go`](../../backend/internal/adapters/vault/versioned.go) |
 | Fixed-identity VSO declarations | [`kubernetes/vso_versioned.go`](../../backend/internal/adapters/kubernetes/vso_versioned.go) |
 | Fleet unit paths | [`fleet/application.go`](../../backend/internal/adapters/delivery/fleet/application.go) |
 | Store selection lock | [`configuration/store_switch.go`](../../backend/internal/application/configuration/store_switch.go), [`SecretStoreSelection.tsx`](../../frontend/src/features/environment/SecretStoreSelection.tsx) |
-| Migration Job template | [`resources/migrate.tpl`](../../backend/template-sources/standard/resources/migrate.tpl) |
+| Migration init container (ADR-045 §5) | [`patches/migrate.tpl`](../../backend/template-sources/standard/patches/migrate.tpl) |
 
 ## Issue #69 execution progress
 

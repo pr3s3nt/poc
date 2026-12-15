@@ -12,9 +12,10 @@ participant "Argo CD (platform team)" as Argo
 participant "Target cluster" as Target
 
 == Cau hinh ==
-PE -> UI: Git Connection, tai khoan doc, namespace, ten cum [CFG-01]
+PE -> UI: Git Connection, tai khoan doc, namespace, repo chi muc, ten cum [CFG-01]
 UI -> Prov: Verify
 Prov -> Reader: list Applications
+Prov -> Git: ghi duoc repo chi muc
 Prov --> UI: READY + ApplicationSet mau [CFG-02, CFG-03]
 PE -> Argo: Ap ApplicationSet (ngoai Console)
 
@@ -23,8 +24,8 @@ Dev -> UI: Deploy
 UI -> Coord: Preview: cum da anh xa, khong co Job [DEL-01]
 loop Prerequisite -> Rollout -> Route
   Coord -> Prov: Submit(phan)
-  Prov -> Git: file Environment (neu doi) + thu muc phan [DEL-02]
-  Argo -> Git: poll / webhook
+  Prov -> Git: muc Environment trong repo chi muc (neu doi)\n+ thu muc phan trong repo deploy [DEL-02]
+  Argo -> Git: doc repo chi muc va repo deploy (poll / webhook)
   Argo -> Target: sync Application <repo>-<env> [DEL-03]
   Coord -> Prov: Observe
   Prov -> Reader: Application: dieu kien, ket qua sync
@@ -34,7 +35,7 @@ Coord --> UI: RELEASE_READY
 
 == Go ==
 Coord -> Prov: Withdraw(phan)
-Prov -> Git: xoa thu muc phan (va file Environment neu het phan) [RM-01]
+Prov -> Git: xoa thu muc phan (va muc trong repo chi muc neu het phan) [RM-01]
 Prov -> Reader: cho Argo CD thoi quan ly object
 Coord -> Target: xoa object theo UID [RM-02]
 @enduml

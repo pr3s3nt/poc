@@ -16,8 +16,8 @@ Replaces the ADR-044 rows (issue #74). Filled as issue #118 phases land.
 | Requirement | Implementation | Validation |
 |---|---|---|
 | UC-19 CFG-01..03, ERR-01: Argo CD binding, verification, ApplicationSet sample | Planned: `adapters/delivery/argocd` config/verify, binding HTTP route, CD form | Planned: unit; browser on kind |
-| UC-19 DEL-01..05, ERR-02..07, BR-01..03: Environment file, publication, observation | Planned: `adapters/delivery/argocd` provider, Preview checks | Planned: unit; kind Staging deploy, promote |
-| UC-19 RM-01..02: withdrawal and Environment file removal | Planned: provider Withdraw, git file listing | Planned: unit; kind workload removal and app deletion |
+| UC-19 DEL-01..05, ERR-02..07, BR-01..03: index entry, publication, observation | Planned: `adapters/delivery/argocd` provider, Preview checks | Planned: unit; kind Staging deploy, promote |
+| UC-19 RM-01..02: withdrawal and index entry removal | Planned: provider Withdraw, git file listing | Planned: unit; kind workload removal and app deletion |
 | ADR-045 §5, BR-05: no Job phase, migrate init container | Planned: coordinator, environment bundle, providers, standard template | Planned: unit; kind migrate success/failure, Fleet app |
 
 ## Custom workload runtime — 2026-11-06

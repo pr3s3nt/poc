@@ -21,7 +21,9 @@ Fields in order:
 2. **Tài khoản đọc Argo CD** — select of READY Kubernetes infrastructure accounts.
    Help: “Tài khoản chỉ cần quyền đọc Application trong namespace của Argo CD.”
 3. **Namespace Argo CD** — text, default `argocd`.
-4. **Tên cụm trong Argo CD** — a compact table: one row per READY Kubernetes
+4. **Repo chỉ mục** — text, default `orch-argocd-index`. Help: “Repo do platform
+   team tạo; Argo CD đọc danh sách Environment từ đây.”
+5. **Tên cụm trong Argo CD** — a compact table: one row per READY Kubernetes
    infrastructure account (account name, input). Empty rows are not saved.
    Help: “Tên cụm đã đăng ký trong Argo CD (`argocd cluster list`).”
 

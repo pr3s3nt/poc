@@ -41,18 +41,22 @@ cluster.
 
 ## 3. Git access
 
+- Create the **index repository** under the same owner as the deploy
+  repositories (default `orch-argocd-index`), with an initial commit on `main`.
+  The Console's Git Connection must be able to push to it; nobody else should
+  edit `applications/`. Enter its name in **Cấu hình CD → Repo chỉ mục**.
 - Repository credential template (`argocd.argoproj.io/secret-type: repo-creds`)
   for `https://<git-host>/<owner>/` with a read-only token, so Argo CD reads
-  every per-application repository.
-- Secret `orchestrator-scm` with key `token` in the Argo CD namespace for the
-  SCM provider generator (repository list of the owner).
-- GitHub Enterprise Server: use its API root (`https://<host>/api/v3`) in the
-  ApplicationSet and add its CA to `argocd-tls-certs-cm` if private.
+  the index and every per-application repository. No token to list
+  repositories is needed.
+- Private Git CA: add it to `argocd-tls-certs-cm`.
 
 ## 4. AppProject
 
 Create AppProject `orchestrator` limited to the deploy repositories
 (`https://<git-host>/<owner>/<prefix>*`) and the target clusters/namespaces.
+This limit matters: an index entry chooses the source repository and the
+destination of its Application.
 Do not allow cluster-scoped resources unless your templates need them.
 
 ## 5. ApplicationSet

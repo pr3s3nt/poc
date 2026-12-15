@@ -25,7 +25,7 @@ mọi ứng dụng dùng cấu hình CD này được giao theo GitOps: Console 
 
 - **PRE-01:** Người dùng đăng nhập với role ADMIN hoặc PLATFORM_ENGINEER.
 - **PRE-02:** Platform team đã cài Argo CD, đăng ký các cụm đích, tạo AppProject
-  và cấp quyền chỉ đọc Application trong namespace của Argo CD
+  và repo chỉ mục, cấp quyền chỉ đọc Application trong namespace của Argo CD
   ([runbook](../../operations/argocd-gitops.md)).
 - **PRE-03:** Có một tài khoản hạ tầng `READY` tới cụm chạy Argo CD với quyền
   chỉ đọc đó, một Git Connection có quyền tạo repo, và tài khoản hạ tầng của các
@@ -40,22 +40,24 @@ mọi ứng dụng dùng cấu hình CD này được giao theo GitOps: Console 
 ## Main success scenario — cấu hình
 
 1. **CFG-01:** Người dùng chọn Git Connection, tài khoản đọc Argo CD, namespace
-   của Argo CD (mặc định `argocd`) và nhập tên cụm trong Argo CD cho từng tài
+   của Argo CD (mặc định `argocd`), tên repo chỉ mục (mặc định
+   `orch-argocd-index`) và nhập tên cụm trong Argo CD cho từng tài
    khoản hạ tầng của cụm đích.
 2. **CFG-02:** Hệ thống lưu version mới và xác minh: liệt kê được Application
-   trong namespace bằng tài khoản đọc; Git Connection dùng được. Đạt thì cấu
+   trong namespace bằng tài khoản đọc; Git Connection ghi được repo chỉ mục. Đạt thì cấu
    hình `READY`.
-3. **CFG-03:** Trang hiện **ApplicationSet mẫu** đã điền chủ sở hữu Git, tiền tố
-   repo, namespace và nút **Sao chép**. Platform team áp nó một lần cho Argo CD.
+3. **CFG-03:** Trang hiện **ApplicationSet mẫu** đã điền repo chỉ mục,
+   namespace và nút **Sao chép**. Platform team áp nó một lần cho Argo CD.
 
 ## Main success scenario — giao ứng dụng
 
 4. **DEL-01:** Preview deploy kiểm tra tài khoản cụm đích của placement có tên
    cụm Argo CD trong bảng ánh xạ. Khi deploy, manifest đã render không được có
    `Job`; kiểm tra này chạy trước khi ghi Git.
-5. **DEL-02:** Lần đầu của Environment, hệ thống ghi file
-   `argocd/<env>/application.json` (tên Application, tên cụm, namespace,
-   thư mục) vào repo deploy của ứng dụng; sau đó ghi từng phần theo thứ tự
+5. **DEL-02:** Lần đầu của Environment, hệ thống ghi mục Environment
+   `applications/<repo>-<env>/application.json` (tên Application, repo deploy,
+   branch, thư mục, tên cụm, namespace) vào repo chỉ mục; sau đó ghi từng phần
+   vào repo deploy của ứng dụng theo thứ tự
    Prerequisite → Rollout → Route như mọi CD provider.
 6. **DEL-03:** ApplicationSet sinh Application `<repo>-<env>` cho Environment và
    đồng bộ thư mục `environments/<env>` lên cụm đích. Không có bước làm tay riêng
@@ -72,20 +74,22 @@ mọi ứng dụng dùng cấu hình CD này được giao theo GitOps: Console 
 9. **RM-01:** Gỡ workload hoặc xóa ứng dụng: hệ thống xóa thư mục của phần khỏi
    Git, chờ Argo CD thôi quản lý object (đánh dấu cần prune hoặc không còn), rồi
    xóa object theo UID trên cụm đích.
-10. **RM-02:** Khi Environment không còn phần nào, hệ thống xóa file Environment;
+10. **RM-02:** Khi Environment không còn phần nào, hệ thống xóa mục Environment
+    trong repo chỉ mục;
     ApplicationSet xóa Application và giữ nguyên tài nguyên. Namespace được dọn
     bằng Terraform như hiện nay.
 
 ## Luồng lỗi
 
 - **ERR-01:** Tài khoản đọc không liệt kê được Application → cấu hình `FAILED`
-  với lý do `ARGOCD_READ_FAILED`.
+  với lý do `ARGOCD_READ_FAILED`; không ghi được repo chỉ mục → lý do
+  `ARGOCD_INDEX_UNAVAILABLE`.
 - **ERR-02:** Tài khoản cụm đích chưa có tên cụm Argo CD → Preview `BLOCKED`
   (`ARGOCD_CLUSTER_UNMAPPED`), không ghi gì.
 - **ERR-03:** Manifest đã render có `kind: Job` → Deploy lỗi `JOB_UNSUPPORTED`
   trước khi ghi Git; Console hướng dẫn chọn template migrate bằng init container.
-- **ERR-04:** Chưa có Application cho Environment (ApplicationSet chưa áp, repo
-  chưa khớp bộ lọc) → phần đang chờ với lý do `ARGOCD_APPLICATION_MISSING`; hết
+- **ERR-04:** Chưa có Application cho Environment (ApplicationSet chưa áp hoặc
+  chưa đọc lại repo chỉ mục) → phần đang chờ với lý do `ARGOCD_APPLICATION_MISSING`; hết
   hạn chờ thì Deploy lỗi và nêu lý do này.
 - **ERR-05:** Argo CD báo lỗi sync hoặc điều kiện lỗi của Application → Deploy
   lỗi với `ARGOCD_SYNC_FAILED` và thông điệp của Argo CD.
@@ -96,8 +100,8 @@ mọi ứng dụng dùng cấu hình CD này được giao theo GitOps: Console 
 
 ## Hậu điều kiện
 
-- **POST-01:** Repo deploy của ứng dụng chứa file Environment và manifest đã
-  giao; không chứa secret.
+- **POST-01:** Repo deploy của ứng dụng chứa manifest đã giao, repo chỉ mục
+  chứa mục của mỗi Environment đang giao; không chứa secret.
 - **POST-02:** Console không tạo, sửa hay xóa object nào trên cụm chạy Argo CD.
 - **POST-03:** Object bị bỏ khỏi Git chỉ bị xóa theo UID sau khi bản mới Ready
   hoặc Argo CD đã thôi quản lý.

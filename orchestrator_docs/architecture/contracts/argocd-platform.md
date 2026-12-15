@@ -20,6 +20,7 @@ versions, verification and authorization follow the
 | management account | **Tài khoản đọc Argo CD** (`account`) | READY Kubernetes infrastructure account to the cluster running Argo CD; used only for `get`/`list` of `applications.argoproj.io` |
 | `gitConnectionKey` | **Kết nối Git** | Git Connection that creates and writes per-application repositories (ADR-033/034) |
 | `argocdNamespace` | **Namespace Argo CD** | DNS label, default `argocd` |
+| `argocdIndexRepository` | **Repo chỉ mục** | Repository name under the Git Connection's owner, default `orch-argocd-index`; branch `main`; created by the platform team |
 | `cluster.<accountKey>` | **Tên cụm trong Argo CD** (`clusterMap`) | Argo CD cluster name for the target account `<accountKey>`; 1–253 characters, no whitespace or control characters |
 
 Derived, not shown: `repositoryAPI`, `repositoryHost`, `repositoryOwner`,
@@ -37,13 +38,14 @@ Capabilities: `exactRevision`, `driftDetection`, `phasedDelivery`,
 |---|---|---|
 | ApplicationSet sample | `GET /api/v1/delivery-bindings/{id}/argocd-applicationset?version=N` | `{"yaml": "..."}` for a binding of provider `argocd`; 404 otherwise. PE/Admin only. Contains no credential. |
 
-## Environment file
+## Environment entry
 
-Path `argocd/<env>/application.json` on the repository branch, JSON
-with sorted keys and a trailing newline:
+Path `applications/<application>/application.json` on branch `main` of the
+index repository `<repositoryHost>/<repositoryOwner>/<argocdIndexRepository>.git`,
+JSON with sorted keys and a trailing newline:
 
 ```json
-{"application":"<repo>-<env>","cluster":"<Argo CD cluster>","directory":"environments/<env>","namespace":"<namespace>"}
+{"application":"<repo>-<env>","cluster":"<Argo CD cluster>","directory":"environments/<env>","namespace":"<namespace>","repoURL":"<deploy repository clone URL>","revision":"<branch>"}
 ```
 
 ## ApplicationSet sample
@@ -60,22 +62,11 @@ spec:
   syncPolicy:
     preserveResourcesOnDeletion: true
   generators:
-    - matrix:
-        generators:
-          - scmProvider:
-              cloneProtocol: https
-              github:
-                organization: <repositoryOwner>
-                api: <repositoryAPI>
-                tokenRef: {secretName: orchestrator-scm, key: token}
-              filters:
-                - repositoryMatch: ^<repositoryPrefix>
-                  pathsExist: [argocd]
-          - git:
-              repoURL: "{{ .url }}"
-              revision: "{{ .branch }}"
-              files:
-                - path: argocd/*/application.json
+    - git:
+        repoURL: <index repository clone URL>
+        revision: main
+        files:
+          - path: applications/*/application.json
   template:
     metadata:
       name: "{{ .application }}"
@@ -84,8 +75,8 @@ spec:
     spec:
       project: orchestrator
       source:
-        repoURL: "{{ .url }}"
-        targetRevision: "{{ .branch }}"
+        repoURL: "{{ .repoURL }}"
+        targetRevision: "{{ .revision }}"
         path: "{{ .directory }}"
         directory: {recurse: true}
       destination:
@@ -96,13 +87,12 @@ spec:
         syncOptions: [CreateNamespace=false, ServerSideApply=true]
 ```
 
-The `api` line is omitted for `https://api.github.com`.
-
 ## Reason codes
 
 | Code | Where | Meaning |
 |---|---|---|
 | `ARGOCD_READ_FAILED` | Verification | Applications in the namespace cannot be listed with the Argo CD account |
+| `ARGOCD_INDEX_UNAVAILABLE` | Verification | The index repository does not exist, has no `main` branch or cannot be written with the Git Connection |
 | `GIT_CA_UNSUPPORTED` | Verification | Private Git CA not supported |
 | `ARGOCD_CLUSTER_UNMAPPED` | Preview | The placement's target account has no Argo CD cluster name |
 | `JOB_UNSUPPORTED` | Deploy (`failureCode`) | A rendered manifest has kind `Job` (all providers); refused before delivery writes |

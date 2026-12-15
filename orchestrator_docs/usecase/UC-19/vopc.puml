@@ -13,11 +13,12 @@ class DeliveryCoordinator <<control>> {
 class ArgoCDProvider <<adapter>> {
   +Verify() / Prepare() / Submit()
   +Observe() / Withdraw()
-  environmentFile()
+  indexEntry()
 }
 class GitPublisher <<adapter>> {
   +Publish(intent)
   +ListFiles(dir)
+  +IsAncestor(commit)
 }
 class ArgoCDReader <<adapter>> {
   +GetApplication()
