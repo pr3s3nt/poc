@@ -7,7 +7,7 @@ last_reviewed: 2026-11-18
 
 # Current project state
 
-## Argo CD GitOps — issue #118 (in progress on `main`)
+## Argo CD GitOps — issue #118 (on `main`, awaiting user acceptance)
 
 [ADR-045](architecture/decisions/ADR-045-argocd-gitops-delivery.md) and
 [UC-19](usecase/UC-19/README.md) replace the hub/spoke and add-on design of
@@ -17,7 +17,9 @@ delivery core no longer has a Job phase. The `argocd` provider writes one
 entry per Environment to the platform team's index repository and reads
 Application status with a read-only account; the hub, spoke, add-on and
 registry code of issue #74 and its tables (schema version 14) are removed.
-Acceptance on the kind Console is in progress.
+Verified on the kind Console
+([record](verification/2026-12-15-argocd-gitops.md)); a read-only Argo CD
+account cannot be registered yet ([IMP-118](implementation/deviations.md#imp-118--argo-cd-read-account-2026-12-15)).
 
 ## Console Documentation — issue #93
 

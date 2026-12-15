@@ -11,15 +11,15 @@ Mỗi main-flow step được ánh xạ tới operation, PlantUML sequence, clas
 
 ## Argo CD GitOps — UC-19, ADR-045 (designed 2026-12-15)
 
-Replaces the ADR-044 rows (issue #74). Kind acceptance rows are marked pending
-until the verification record lands.
+Replaces the ADR-044 rows (issue #74). Kind acceptance:
+[verification record](../verification/2026-12-15-argocd-gitops.md).
 
 | Requirement | Implementation | Validation |
 |---|---|---|
-| UC-19 CFG-01..03, ERR-01: Argo CD binding, verification, ApplicationSet sample | `adapters/delivery/argocd/config.go`, `provider.go` (Verify), `applicationset.go`; route `GET /delivery-bindings/{id}/argocd-applicationset`; `frontend/src/features/delivery/CDProvidersPage.tsx` | `argocd/provider_test.go`, `CDProvidersPage.test.tsx`; browser on kind (pending) |
-| UC-19 DEL-01..05, ERR-02..07, BR-01..03: index entry, publication, observation | `adapters/delivery/argocd/provider.go` (Submit, index publication with conflict retry, Observe), `application/pending/preview.go` (`ARGOCD_CLUSTER_UNMAPPED`) | `argocd/provider_test.go` (`-race`), `pending/argo_cluster_test.go`; kind Staging deploy, promote (pending) |
-| UC-19 RM-01..02: withdrawal and index entry removal | provider Withdraw; `adapters/gitpublication/git.go` `ListFiles`, `IsAncestor` | `argocd/provider_test.go`, `gitpublication/git_test.go`; kind workload removal and app deletion (pending) |
-| ADR-045 §5, BR-05: no Job phase, migrate init container | coordinator, environment bundle, providers, standard template `patches/migrate.tpl` | delivery and template driver unit tests; `e2e/scenarios/environment-bundle`; kind migrate success/failure, Fleet app (pending) |
+| UC-19 CFG-01..03, ERR-01: Argo CD binding, verification, ApplicationSet sample | `adapters/delivery/argocd/config.go`, `provider.go` (Verify), `applicationset.go`; route `GET /delivery-bindings/{id}/argocd-applicationset`; `frontend/src/features/delivery/CDProvidersPage.tsx` | `argocd/provider_test.go`, `CDProvidersPage.test.tsx`; `e2e/scenarios/argocd-gitops` inspect on kind |
+| UC-19 DEL-01..05, ERR-02..07, BR-01..03: index entry, publication, observation | `adapters/delivery/argocd/provider.go` (Submit, index publication with conflict retry, Observe), `application/pending/preview.go` (`ARGOCD_CLUSTER_UNMAPPED`) | `argocd/provider_test.go` (`-race`), `pending/argo_cluster_test.go`; kind Staging/Production deploy, `argocd-gitops` promote |
+| UC-19 RM-01..02: withdrawal and index entry removal | provider Withdraw; `adapters/gitpublication/git.go` `ListFiles`, `IsAncestor` | `argocd/provider_test.go`, `gitpublication/git_test.go`; kind workload removal and app deletion |
+| ADR-045 §5, BR-05: no Job phase, migrate init container | coordinator, environment bundle, providers, standard template `patches/migrate.tpl` | delivery and template driver unit tests; `e2e/scenarios/environment-bundle`; kind migrate success/failure, Fleet app |
 | ADR-045 schema version 14 | migration `014-drop-argocd-cluster-setup.sql`, `version-014.sql`, `upgrade.go` (references built in a savepoint) | `adapters/postgres` upgrade integration tests with real PostgreSQL |
 
 ## Custom workload runtime — 2026-11-06
