@@ -281,7 +281,6 @@ type failure struct {
 // and the recovery result DTO. They never replace code, error, field or params.
 var extraKeys = []string{"operation", "recovery", "blockers", "references"}
 
-
 // safeParams keeps only allow-listed planner stage/reason values.
 func safeParams(in map[string]string) map[string]string {
 	out := map[string]string{}
