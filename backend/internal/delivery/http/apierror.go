@@ -71,8 +71,7 @@ const (
 	codeStaleVersion              = "STALE_VERSION"
 	codeFleetDefinitionTarget     = "FLEET_DEFINITION_TARGET_UNAVAILABLE"
 	codeFleetTargetMismatch       = "FLEET_TARGET_MISMATCH"
-	codeAddonsRequired            = "ADDONS_REQUIRED"
-	codeArgoTargetUnavailable     = "ARGOCD_TARGET_UNAVAILABLE"
+	codeArgoClusterUnmapped       = "ARGOCD_CLUSTER_UNMAPPED"
 	codePromotionBlocked          = "PROMOTION_BLOCKED"
 	codeStalePreview              = "STALE_PREVIEW"
 	codeEnvironmentBusy           = "ENVIRONMENT_BUSY"
@@ -163,8 +162,7 @@ var publicErrors = map[string]publicError{
 	codeStaleVersion:                    {http.StatusConflict, "the data changed since it was loaded"},
 	codeFleetDefinitionTarget:           {http.StatusUnprocessableEntity, "the cluster Definition must select a verified Fleet registration for this environment"},
 	codeFleetTargetMismatch:             {http.StatusUnprocessableEntity, "workload placement does not match the Fleet target"},
-	codeAddonsRequired:                  {http.StatusUnprocessableEntity, "the target cluster lacks a required add-on"},
-	codeArgoTargetUnavailable:           {http.StatusUnprocessableEntity, "the Argo CD hub or target spoke is not ready"},
+	codeArgoClusterUnmapped:             {http.StatusUnprocessableEntity, "the target account has no Argo CD cluster name"},
 	codePromotionBlocked:                {http.StatusUnprocessableEntity, "the release cannot be promoted"},
 	codeStalePreview:                    {http.StatusConflict, "the preview is stale"},
 	codeEnvironmentBusy:                 {http.StatusConflict, "the environment is busy with another operation"},

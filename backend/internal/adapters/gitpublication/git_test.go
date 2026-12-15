@@ -112,3 +112,50 @@ func TestPublicationRejectsEscapingPathsAndWrongDigests(t *testing.T) {
 		}
 	}
 }
+
+func TestListFilesAndIsAncestorReadTheRemoteBranch(t *testing.T) {
+	ctx := context.Background()
+	base := t.TempDir()
+	remote := filepath.Join(base, "remote.git")
+	clone := filepath.Join(base, "writer")
+	run(t, "init", "--bare", "--initial-branch=main", remote)
+	run(t, "clone", remote, clone)
+	run(t, "-C", clone, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "--allow-empty", "-m", "initial")
+	run(t, "-C", clone, "push", "origin", "main")
+	writer, err := New(clone, "destination", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard := func(context.Context) error { return nil }
+	publish := func(path string, files map[string][]byte) port.Receipt {
+		i := port.Intent{ID: path, DestinationKey: "destination", Branch: "main", Path: path, Files: files, TreeDigest: Digest(files), Delete: len(files) == 0}
+		if i.Files == nil {
+			i.Files = map[string][]byte{}
+		}
+		r, err := writer.Publish(ctx, i, guard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	first := publish("environments/staging/app", map[string][]byte{"a.yaml": []byte("a"), "sub/b.yaml": []byte("b")})
+	if files, err := writer.ListFiles(ctx, "main", "environments/staging"); err != nil || strings.Join(files, ",") != "app/a.yaml,app/sub/b.yaml" {
+		t.Fatalf("files %v %v", files, err)
+	}
+	if files, err := writer.ListFiles(ctx, "main", "environments/production"); err != nil || len(files) != 0 {
+		t.Fatalf("missing directory %v %v", files, err)
+	}
+	second := publish("environments/staging/app", nil)
+	if files, err := writer.ListFiles(ctx, "main", "environments/staging"); err != nil || len(files) != 0 {
+		t.Fatalf("after removal %v %v", files, err)
+	}
+	if ok, err := writer.IsAncestor(ctx, "main", first.Commit, second.Commit); err != nil || !ok {
+		t.Fatalf("ancestor %v %v", ok, err)
+	}
+	if ok, err := writer.IsAncestor(ctx, "main", second.Commit, first.Commit); err != nil || ok {
+		t.Fatalf("not ancestor %v %v", ok, err)
+	}
+	if _, err := writer.ListFiles(ctx, "main", "../x"); !errors.Is(err, ErrInvalid) {
+		t.Fatal("escaping path accepted")
+	}
+}

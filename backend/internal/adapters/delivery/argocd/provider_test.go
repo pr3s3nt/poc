@@ -4,109 +4,105 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"orchestrator/internal/application/clustersetup"
 	domain "orchestrator/internal/domain/delivery"
 	port "orchestrator/internal/ports/delivery"
 	"orchestrator/internal/ports/execution"
 	gitport "orchestrator/internal/ports/gitpublication"
-	"orchestrator/internal/ports/persistence"
 )
 
-type fakeHub struct{ hubReady, spokeReady bool }
+const (
+	deployRepo = "https://github.com/acme/orch-app-shop.git"
+	indexRepo  = "https://github.com/acme/orch-argocd-index.git"
+)
 
-func (f fakeHub) ReadyHub(context.Context, string) (persistence.ArgoHub, bool) {
-	return persistence.ArgoHub{ConnectionKey: "hub-account", Status: "READY"}, f.hubReady
-}
-func (f fakeHub) ReadySpoke(_ context.Context, _, key string) (persistence.ArgoSpoke, bool) {
-	return persistence.ArgoSpoke{ConnectionKey: key, Address: "spoke.example:6443", Status: "READY"}, f.spokeReady
-}
-
-type fakeCluster struct {
-	objects map[string]map[string]any
-	deleted []string
-	uid     int
+// fakeRepo is one Git repository: directories by path and a linear history.
+type fakeRepo struct {
+	dirs      map[string]map[string][]byte
+	commits   []string
+	published []gitport.Intent
+	conflicts int
 }
 
-func key(kind, name string) string { return kind + "/" + name }
-
-func (f *fakeCluster) Apply(_ context.Context, _ clustersetup.Target, objs []map[string]any, _ bool) ([]persistence.ClusterObject, error) {
-	var out []persistence.ClusterObject
-	for _, o := range objs {
-		raw, _ := json.Marshal(o)
-		var c map[string]any
-		_ = json.Unmarshal(raw, &c)
-		md := c["metadata"].(map[string]any)
-		k := key(c["kind"].(string), md["name"].(string))
-		if prior, ok := f.objects[k]; ok {
-			md["uid"] = prior["metadata"].(map[string]any)["uid"]
-		} else {
-			f.uid++
-			md["uid"] = "0000000" + string(rune('0'+f.uid)) + "-1111-4222-8333-444444444444"
-		}
-		f.objects[k] = c
-		out = append(out, persistence.ClusterObject{APIVersion: c["apiVersion"].(string), Kind: c["kind"].(string), Namespace: argoNamespace, Name: md["name"].(string), UID: md["uid"].(string)})
-	}
-	return out, nil
-}
-func (f *fakeCluster) Get(_ context.Context, _ clustersetup.Target, _, kind, _, name string) (map[string]any, bool, error) {
-	o, ok := f.objects[key(kind, name)]
-	return o, ok, nil
-}
-func (f *fakeCluster) List(_ context.Context, _ clustersetup.Target, _, kind, _ string) ([]map[string]any, error) {
-	var out []map[string]any
-	for _, o := range f.objects {
-		if o["kind"] == kind {
-			out = append(out, o)
-		}
-	}
-	return out, nil
-}
-func (f *fakeCluster) Delete(_ context.Context, _ clustersetup.Target, o persistence.ClusterObject) error {
-	cur, ok := f.objects[key(o.Kind, o.Name)]
-	if ok && cur["metadata"].(map[string]any)["uid"] != o.UID {
-		return errors.New("uid mismatch")
-	}
-	delete(f.objects, key(o.Kind, o.Name))
-	f.deleted = append(f.deleted, o.Name)
-	return nil
-}
-
-type fakePublisher struct{ published []gitport.Intent }
-
-func (f *fakePublisher) Publish(ctx context.Context, i gitport.Intent, guard gitport.Guard) (gitport.Receipt, error) {
+func (f *fakeRepo) Publish(ctx context.Context, i gitport.Intent, guard gitport.Guard) (gitport.Receipt, error) {
 	if err := guard(ctx); err != nil {
 		return gitport.Receipt{}, err
 	}
+	if f.conflicts > 0 {
+		f.conflicts--
+		return gitport.Receipt{}, gitport.ErrConflict
+	}
 	f.published = append(f.published, i)
-	return gitport.Receipt{IntentID: i.ID, Commit: strings.Repeat("c", 40), TreeDigest: i.TreeDigest}, nil
+	if i.Delete {
+		delete(f.dirs, i.Path)
+	} else {
+		f.dirs[i.Path] = i.Files
+	}
+	commit := fmt.Sprintf("%040d", len(f.commits)+1)
+	f.commits = append(f.commits, commit)
+	return gitport.Receipt{IntentID: i.ID, Commit: commit, TreeDigest: i.TreeDigest}, nil
 }
-func (f *fakePublisher) ObservePublication(context.Context, gitport.Intent) (gitport.Receipt, bool, error) {
+func (f *fakeRepo) ObservePublication(context.Context, gitport.Intent) (gitport.Receipt, bool, error) {
 	return gitport.Receipt{}, false, nil
 }
-
-type fakeResolver struct{ p *fakePublisher }
-
-func (f fakeResolver) ResolvePublisher(context.Context, port.BindingVersion) (gitport.Publisher, error) {
-	return f.p, nil
+func (f *fakeRepo) ListFiles(_ context.Context, _, dir string) ([]string, error) {
+	var out []string
+	for p, files := range f.dirs {
+		if rel, ok := strings.CutPrefix(p, dir+"/"); ok {
+			for name := range files {
+				out = append(out, rel+"/"+name)
+			}
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) IsAncestor(_ context.Context, _, ancestor, commit string) (bool, error) {
+	return ancestor <= commit, nil
 }
 
-type fakeManagement struct{ conn string }
+type fakeResolver struct{ repos map[string]*fakeRepo }
 
-func (f fakeManagement) ResolveManagementTarget(context.Context, port.BindingVersion) (execution.Target, error) {
-	return execution.Target{Connection: f.conn}, nil
+func (f fakeResolver) ResolvePublisher(_ context.Context, b port.BindingVersion) (gitport.Publisher, error) {
+	r, ok := f.repos[b.Config["repositoryURL"]]
+	if !ok {
+		return nil, errors.New("repository not found")
+	}
+	return r, nil
 }
 
-type fakeSpoke struct {
+type fakeReader struct {
+	mu      sync.Mutex
+	apps    map[string]map[string]any
+	listErr error
+}
+
+func (f *fakeReader) GetApplication(_ context.Context, _ execution.Target, _, name string) (map[string]any, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	a, ok := f.apps[name]
+	return a, ok, nil
+}
+func (f *fakeReader) ListApplications(context.Context, execution.Target, string) ([]map[string]any, error) {
+	return nil, f.listErr
+}
+
+type fakeManagement struct{}
+
+func (fakeManagement) ResolveManagementTarget(context.Context, port.BindingVersion) (execution.Target, error) {
+	return execution.Target{Connection: "argocd-reader"}, nil
+}
+
+type fakeCluster struct {
 	live    map[string]map[string]any
 	removed []string
 }
 
-func (f *fakeSpoke) Inspect(_ context.Context, _ execution.Target, refs []execution.ObjectRef) (map[string]map[string]any, error) {
+func (f *fakeCluster) Inspect(_ context.Context, _ execution.Target, refs []execution.ObjectRef) (map[string]map[string]any, error) {
 	out := map[string]map[string]any{}
 	for _, r := range refs {
 		if o, ok := f.live[r.Key()]; ok {
@@ -115,46 +111,51 @@ func (f *fakeSpoke) Inspect(_ context.Context, _ execution.Target, refs []execut
 	}
 	return out, nil
 }
-func (f *fakeSpoke) Remove(_ context.Context, _ execution.Target, ref execution.ObjectRef, uid string) error {
+func (f *fakeCluster) Remove(_ context.Context, _ execution.Target, ref execution.ObjectRef, uid string) error {
 	f.removed = append(f.removed, ref.Name+"@"+uid)
 	return nil
 }
 
 type harness struct {
 	p       *Provider
+	deploy  *fakeRepo
+	index   *fakeRepo
+	reader  *fakeReader
 	cluster *fakeCluster
-	pub     *fakePublisher
-	spoke   *fakeSpoke
 }
 
 func newHarness() *harness {
-	h := &harness{cluster: &fakeCluster{objects: map[string]map[string]any{}}, pub: &fakePublisher{}, spoke: &fakeSpoke{live: map[string]map[string]any{}}}
-	h.p = &Provider{Hub: fakeHub{true, true}, Cluster: h.cluster, Publishers: fakeResolver{h.pub}, Management: fakeManagement{"hub-account"}, Spoke: h.spoke,
-		OrganizationKey: func(context.Context, string) (string, error) { return "acme", nil },
-		ReaderCredentials: func(context.Context, port.BindingVersion) ([]byte, error) {
-			return []byte(`{"Username":"reader","Password":"pw"}`), nil
-		},
-		Guard: func(context.Context, port.Intent) error { return nil }}
+	h := &harness{deploy: &fakeRepo{dirs: map[string]map[string][]byte{}}, index: &fakeRepo{dirs: map[string]map[string][]byte{}},
+		reader: &fakeReader{apps: map[string]map[string]any{}}, cluster: &fakeCluster{live: map[string]map[string]any{}}}
+	h.p = &Provider{Reader: h.reader, Cluster: h.cluster, Publishers: fakeResolver{map[string]*fakeRepo{deployRepo: h.deploy, indexRepo: h.index}},
+		Management: fakeManagement{}, Guard: func(context.Context, port.Intent) error { return nil },
+		WithdrawTimeout: 2 * time.Second, PollInterval: time.Millisecond}
 	return h
+}
+
+func bindingConfig() map[string]string {
+	return map[string]string{"repositoryURL": deployRepo, "branch": "main", "root": "environments/staging", "applicationID": "shop", "environmentKey": "staging",
+		"repositoryOwner": "acme", "repositoryHost": "https://github.com", "argocdNamespace": "argocd", "cluster.prd-account": "poc112"}
 }
 
 func intent() port.Intent {
 	return port.Intent{ID: "intent", OrganizationKey: "acme", Owner: port.Owner{OperationID: "op", Instance: "worker", Fence: 1},
-		Binding:  port.BindingVersion{ID: "binding", Version: 1, OrganizationID: "org", ProviderKind: Kind, Config: map[string]string{"repositoryURL": "https://github.com/acme/app-deploy.git", "branch": "main", "root": "environments/staging", "applicationID": "shop", "environmentKey": "staging"}, Capabilities: Capabilities()},
+		Binding:  port.BindingVersion{ID: "binding", Version: 1, OrganizationID: "org", ProviderKind: Kind, Config: bindingConfig(), Capabilities: Capabilities()},
 		Revision: domain.Revision{ID: "revision-1", Scope: domain.Scope{OrganizationID: "org", EnvironmentID: "environment", UnitKey: domain.EnvironmentAppUnit}, Phase: domain.Rollout, PayloadDigest: strings.Repeat("a", 64), ArtifactRef: "private", Selection: domain.Selection{Mode: domain.CD, BindingID: "binding", BindingVersion: 1}},
-		Target:   execution.Target{Organization: "acme", Connection: "prd-account", Namespace: "shop-staging", Extra: map[string]string{"application": "shop", "environment": "staging"}}}
+		Target:   execution.Target{Organization: "acme", Connection: "prd-account", Namespace: "shop-staging"}}
 }
 
-func manifest(kind, name string, extra map[string]any) execution.Manifest {
-	obj := map[string]any{"apiVersion": "apps/v1", "kind": kind, "metadata": map[string]any{"name": name, "namespace": "shop-staging",
-		"labels": map[string]any{"app.kubernetes.io/managed-by": "orchestrator", "orchestrator.io/application": "shop", "orchestrator.io/environment": "staging"}}, "spec": map[string]any{}}
-	for k, v := range extra {
-		obj[k] = v
+func manifest(kind, name string) execution.Manifest {
+	api := "apps/v1"
+	switch kind {
+	case "Service", "ConfigMap", "Secret":
+		api = "v1"
+	case "Job":
+		api = "batch/v1"
 	}
-	if kind == "Service" || kind == "ConfigMap" {
-		obj["apiVersion"] = "v1"
-	}
-	return execution.Manifest{APIVersion: obj["apiVersion"].(string), Kind: kind, Name: name, Namespace: "shop-staging", Object: obj}
+	obj := map[string]any{"apiVersion": api, "kind": kind, "metadata": map[string]any{"name": name, "namespace": "shop-staging",
+		"labels": map[string]any{"app.kubernetes.io/managed-by": "orchestrator"}}, "spec": map[string]any{}}
+	return execution.Manifest{APIVersion: api, Kind: kind, Name: name, Namespace: "shop-staging", Object: obj}
 }
 
 func (h *harness) submit(t *testing.T, i port.Intent, manifests ...execution.Manifest) (port.Intent, port.Receipt) {
@@ -171,221 +172,201 @@ func (h *harness) submit(t *testing.T, i port.Intent, manifests ...execution.Man
 	return i, r
 }
 
-// sync plays Argo CD: it reports the pinned commit synced with these resources.
-func (h *harness) sync(name, phase string, resources ...map[string]any) {
-	app := h.cluster.objects[key("Application", name)]
-	commit := app["spec"].(map[string]any)["source"].(map[string]any)["targetRevision"]
+// application plays the ApplicationSet: the Application of the index entry.
+func (h *harness) application(revision string, resources ...map[string]any) map[string]any {
 	var res []any
 	for _, r := range resources {
 		res = append(res, r)
 	}
-	app["status"] = map[string]any{"sync": map[string]any{"status": "Synced", "revision": commit}, "resources": res,
-		"operationState": map[string]any{"phase": phase, "message": "denied: forbidden", "syncResult": map[string]any{"revision": commit}}}
+	app := map[string]any{"spec": map[string]any{"source": map[string]any{"repoURL": deployRepo, "targetRevision": "main", "path": "environments/staging"},
+		"destination": map[string]any{"name": "poc112", "namespace": "shop-staging"}},
+		"status": map[string]any{"sync": map[string]any{"status": "Synced", "revision": revision}, "resources": res}}
+	h.reader.mu.Lock()
+	h.reader.apps["orch-app-shop-staging"] = app
+	h.reader.mu.Unlock()
+	return app
 }
 
 func (h *harness) live(i port.Intent, kind, name, uid string) {
-	api := "apps/v1"
-	if kind == "Service" {
-		api = "v1"
-	}
-	h.spoke.live[api+"/"+kind+"/"+name] = map[string]any{"metadata": map[string]any{"uid": uid, "generation": float64(2), "annotations": map[string]any{RevisionAnnotation: i.Revision.ID}},
+	h.cluster.live["apps/v1/"+kind+"/"+name] = map[string]any{"metadata": map[string]any{"uid": uid, "generation": float64(2), "annotations": map[string]any{RevisionAnnotation: i.Revision.ID}},
 		"spec": map[string]any{"replicas": float64(1)}, "status": map[string]any{"observedGeneration": float64(2), "readyReplicas": float64(1), "updatedReplicas": float64(1), "availableReplicas": float64(1)}}
 }
 
-func TestPackagePublishesPlainManifestsWithoutFleetFiles(t *testing.T) {
+func TestPackageRefusesJobsSecretsAndArgoAnnotations(t *testing.T) {
 	i := intent()
-	pkg, err := PackageUnit(i, []execution.Manifest{manifest("Deployment", "web", nil), manifest("Service", "web", nil)})
+	pkg, err := PackageUnit(i, []execution.Manifest{manifest("Deployment", "web"), manifest("Service", "web")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pkg.Publication.Path != "environments/staging/app" || len(pkg.Publication.Files) != 2 {
-		t.Fatalf("publication: %s %d", pkg.Publication.Path, len(pkg.Publication.Files))
+	if pkg.Publication.Path != "environments/staging/app" || len(pkg.Publication.Files) != 2 || pkg.Publication.DestinationKey != hash(deployRepo, "main") {
+		t.Fatalf("publication %s %d", pkg.Publication.Path, len(pkg.Publication.Files))
 	}
 	for name, body := range pkg.Publication.Files {
-		if name == "fleet.yaml" || strings.Contains(string(body), "meta.helm.sh") || !strings.Contains(string(body), RevisionAnnotation+": revision-1") || !strings.Contains(string(body), "app.kubernetes.io/managed-by: orchestrator") {
-			t.Fatalf("file %s: %s", name, body)
+		if !strings.Contains(string(body), RevisionAnnotation+": revision-1") {
+			t.Fatalf("%s lacks the revision annotation", name)
 		}
 	}
-	if pkg.Publication.DestinationKey != hash("https://github.com/acme/app-deploy.git", "main") {
-		t.Fatal("destination key must match the Fleet publication lease")
+	if _, err := PackageUnit(i, []execution.Manifest{manifest("Job", "migrate")}); !errors.Is(err, domain.ErrJobUnsupported) {
+		t.Fatalf("Job: %v", err)
 	}
-	secret := manifest("Secret", "creds", map[string]any{"data": map[string]any{"password": "eA=="}})
-	secret.APIVersion, secret.Object["apiVersion"] = "v1", "v1"
+	secret := manifest("Secret", "creds")
+	secret.Object["data"] = map[string]any{"password": "eA=="}
 	if _, err := PackageUnit(i, []execution.Manifest{secret}); err == nil {
 		t.Fatal("Secret bytes must never reach Git")
 	}
-	hooked := manifest("Deployment", "web", nil)
+	hooked := manifest("Deployment", "web")
 	hooked.Object["metadata"].(map[string]any)["annotations"] = map[string]any{"argocd.argoproj.io/hook": "PreSync"}
 	if _, err := PackageUnit(i, []execution.Manifest{hooked}); !errors.Is(err, domain.ErrUnsupported) {
-		t.Fatalf("Argo CD annotations from a workload must be refused: %v", err)
+		t.Fatalf("Argo CD annotation: %v", err)
 	}
 }
 
-func TestSubmitPinsApplicationToPublishedCommit(t *testing.T) {
+func TestSubmitWritesTheIndexEntryThenTheUnit(t *testing.T) {
 	h := newHarness()
-	i, r := h.submit(t, intent(), manifest("Deployment", "web", nil))
-	if len(h.pub.published) != 1 || r.Handle["commit"] != strings.Repeat("c", 40) || r.Handle["layout"] != layout {
-		t.Fatalf("receipt: %+v", r.Handle)
+	h.index.conflicts = 2 // two other Environments pushed the index first
+	_, r := h.submit(t, intent(), manifest("Deployment", "web"))
+	entry := h.index.dirs["applications/orch-app-shop-staging"]["application.json"]
+	var doc map[string]string
+	if json.Unmarshal(entry, &doc) != nil {
+		t.Fatalf("index entry %q", entry)
 	}
-	app := h.cluster.objects[key("Application", UnitName(i.Revision.Scope))]
-	spec := app["spec"].(map[string]any)
-	src := spec["source"].(map[string]any)
-	dst := spec["destination"].(map[string]any)
-	if src["targetRevision"] != strings.Repeat("c", 40) || src["path"] != "environments/staging/app" || dst["server"] != "https://spoke.example:6443" || dst["namespace"] != "shop-staging" {
-		t.Fatalf("Application spec: %+v", spec)
+	want := map[string]string{"application": "orch-app-shop-staging", "cluster": "poc112", "directory": "environments/staging", "namespace": "shop-staging", "repoURL": deployRepo, "revision": "main"}
+	if fmt.Sprint(doc) != fmt.Sprint(want) {
+		t.Fatalf("index entry %v", doc)
 	}
-	policy := spec["syncPolicy"].(map[string]any)["automated"].(map[string]any)
-	if policy["prune"] != false || app["metadata"].(map[string]any)["finalizers"] != nil {
-		t.Fatal("Argo CD must never prune or cascade-delete delivered objects")
+	if len(h.deploy.dirs["environments/staging/app"]) != 1 || len(h.deploy.dirs) != 1 {
+		t.Fatalf("deploy repository %v", h.deploy.dirs)
 	}
-	project := h.cluster.objects[key("AppProject", projectName(i))]
-	if project == nil || !strings.Contains(mustJSON(project), `"namespace":"shop-staging"`) || !strings.Contains(mustJSON(project), `"clusterResourceWhitelist":[]`) {
-		t.Fatalf("AppProject must scope the repository and destination namespace: %s", mustJSON(project))
-	}
-	secret := h.cluster.objects[key("Secret", repoSecretName("org", "https://github.com/acme/app-deploy.git"))]
-	if secret == nil || secret["metadata"].(map[string]any)["labels"].(map[string]any)[secretType] != "repository" {
-		t.Fatal("repository Secret missing")
+	if r.Handle["layout"] != layout || r.Handle["application"] != "orch-app-shop-staging" || r.Handle["commit"] == "" || r.Handle["path"] != "environments/staging/app" {
+		t.Fatalf("receipt %v", r.Handle)
 	}
 
-	// A unit Application created by someone else is never taken over.
-	h.cluster.objects[key("Application", UnitName(i.Revision.Scope))]["metadata"].(map[string]any)["labels"] = map[string]any{}
-	prepared, _ := h.p.Prepare(context.Background(), intent(), []execution.Manifest{manifest("Deployment", "web", nil)})
-	if _, err := h.p.Submit(context.Background(), i, prepared); !errors.Is(err, ErrOwnership) {
+	unmapped := intent()
+	unmapped.Target.Connection = "other-account"
+	prepared, err := h.p.Prepare(context.Background(), unmapped, []execution.Manifest{manifest("Deployment", "web")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unmapped.Revision = prepared.Revision
+	if _, err := h.p.Submit(context.Background(), unmapped, prepared); !errors.Is(err, ErrClusterUnmapped) {
+		t.Fatalf("unmapped cluster: %v", err)
+	}
+}
+
+func TestSubmitStopsAfterRepeatedIndexConflicts(t *testing.T) {
+	h := newHarness()
+	h.index.conflicts = indexAttempts
+	i := intent()
+	prepared, err := h.p.Prepare(context.Background(), i, []execution.Manifest{manifest("Deployment", "web")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i.Revision = prepared.Revision
+	if _, err := h.p.Submit(context.Background(), i, prepared); !errors.Is(err, gitport.ErrConflict) || len(h.deploy.published) != 0 {
+		t.Fatalf("conflict: %v, unit published %d", err, len(h.deploy.published))
+	}
+}
+
+func TestObserveReadsTheApplicationAndLiveObjects(t *testing.T) {
+	h := newHarness()
+	i, r := h.submit(t, intent(), manifest("Deployment", "web"))
+	ctx := context.Background()
+
+	out, err := h.p.Observe(ctx, i, r)
+	if err != nil || out.Sync != domain.Pending || out.ReasonCode != "ARGOCD_APPLICATION_MISSING" {
+		t.Fatalf("missing Application: %+v %v", out, err)
+	}
+
+	app := h.application(r.Handle["commit"])
+	app["status"].(map[string]any)["operationState"] = map[string]any{"phase": "Failed", "message": "deployments.apps is forbidden", "startedAt": time.Now().UTC().Format(time.RFC3339)}
+	out, err = h.p.Observe(ctx, i, r)
+	if err != nil || out.Health != domain.Degraded || out.ReasonCode != "ARGOCD_FORBIDDEN" {
+		t.Fatalf("failed sync: %+v %v", out, err)
+	}
+
+	h.live(i, "Deployment", "web", "uid-1")
+	out, err = h.p.Observe(ctx, i, r)
+	if err != nil || out.Sync != domain.InSync || out.Health != domain.Healthy || !out.Complete || len(out.Objects) != 1 || out.Objects[0].UID != "uid-1" {
+		t.Fatalf("ready: %+v %v", out, err)
+	}
+
+	app["spec"].(map[string]any)["source"].(map[string]any)["repoURL"] = "https://github.com/acme/other.git"
+	if _, err := h.p.Observe(ctx, i, r); !errors.Is(err, ErrOwnership) {
 		t.Fatalf("foreign Application: %v", err)
 	}
 }
 
-func mustJSON(v any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
-}
-
-func TestSubmitRequiresReadyHubAndSpoke(t *testing.T) {
+func TestWithdrawRemovesTheIndexEntryWithTheLastUnit(t *testing.T) {
 	h := newHarness()
-	h.p.Hub = fakeHub{true, false}
-	prepared, _ := h.p.Prepare(context.Background(), intent(), []execution.Manifest{manifest("Deployment", "web", nil)})
-	i := intent()
-	i.Revision = prepared.Revision
-	if _, err := h.p.Submit(context.Background(), i, prepared); !errors.Is(err, ErrSpoke) || len(h.pub.published) != 0 {
-		t.Fatalf("unready spoke must stop before publication: %v", err)
-	}
-	h.p.Hub, h.p.Management = fakeHub{true, true}, fakeManagement{"other"}
-	if _, err := h.p.Submit(context.Background(), i, prepared); !errors.Is(err, ErrHub) {
-		t.Fatalf("binding on a non-hub account: %v", err)
-	}
-	v, _ := h.p.Verify(context.Background(), i.Binding)
-	if v.Ready || v.ReasonCode != "HUB_NOT_READY" {
-		t.Fatalf("verify: %+v", v)
-	}
-}
-
-func TestObserveReadinessDriftAndFailure(t *testing.T) {
-	h := newHarness()
-	i, r := h.submit(t, intent(), manifest("Deployment", "web", nil), manifest("Service", "web", nil))
-	name := r.Handle["application"]
 	ctx := context.Background()
-	if o, _ := h.p.Observe(ctx, i, r); o.Sync != domain.Pending {
-		t.Fatalf("before Argo CD syncs: %+v", o)
-	}
-	web := map[string]any{"kind": "Deployment", "name": "web", "status": "Synced", "health": map[string]any{"status": "Healthy"}}
-	svc := map[string]any{"kind": "Service", "name": "web", "status": "Synced", "health": map[string]any{"status": "Healthy"}}
-	old := map[string]any{"kind": "Deployment", "name": "old", "status": "OutOfSync", "requiresPruning": true, "health": map[string]any{"status": "Degraded"}}
-	h.sync(name, "Succeeded", web, svc, old)
-	if o, _ := h.p.Observe(ctx, i, r); o.Sync != domain.Pending {
-		t.Fatalf("objects not yet live at this revision: %+v", o)
-	}
-	h.live(i, "Deployment", "web", "uid-web")
-	h.live(i, "Service", "web", "uid-svc")
-	o, err := h.p.Observe(ctx, i, r)
-	if err != nil || !o.Ready(i.Revision, time.Now().UTC(), time.Minute) || len(o.Objects) != 2 || o.Objects[0].UID == "" {
-		t.Fatalf("an object awaiting prune must not hold readiness: %v %+v", err, o)
-	}
-	// Argo CD 3 may record no per-resource health: the live rollout decides.
-	delete(web, "health")
-	h.sync(name, "Succeeded", web, svc)
-	h.spoke.live["apps/v1/Deployment/web"]["status"].(map[string]any)["updatedReplicas"] = float64(0)
-	if o, _ := h.p.Observe(ctx, i, r); o.Health != domain.Progressing || o.Ready(i.Revision, time.Now().UTC(), time.Minute) {
-		t.Fatalf("an unfinished rollout is never ready: %+v", o)
-	}
-	h.spoke.live["apps/v1/Deployment/web"]["status"].(map[string]any)["updatedReplicas"] = float64(1)
-	web["status"] = "OutOfSync"
-	h.sync(name, "Succeeded", web, svc)
-	if o, _ := h.p.Observe(ctx, i, r); o.Drift != domain.Detected || o.Sync != domain.OutOfSync {
-		t.Fatalf("drift: %+v", o)
-	}
-	h.sync(name, "Failed", web)
-	if o, _ := h.p.Observe(ctx, i, r); o.Health != domain.Degraded || o.ReasonCode != "ARGOCD_FORBIDDEN" {
-		t.Fatalf("failed sync: %+v", o)
-	}
-	// A replaced Application incarnation is never trusted.
-	h.cluster.objects[key("Application", name)]["metadata"].(map[string]any)["uid"] = "other"
-	if _, err := h.p.Observe(ctx, i, r); !errors.Is(err, ErrOwnership) {
-		t.Fatalf("replaced Application: %v", err)
-	}
-}
+	route := intent()
+	route.ID = "route-intent"
+	route.Revision.Scope.UnitKey = "_routes/route"
+	route.Revision.Phase = domain.Route
+	route, routeReceipt := h.submit(t, route, manifest("Deployment", "edge"))
+	i, r := h.submit(t, intent(), manifest("Deployment", "web"))
 
-func TestWithdrawRetainsObjectsAndPruneIsGuarded(t *testing.T) {
-	h := newHarness()
-	i, r := h.submit(t, intent(), manifest("Deployment", "web", nil))
-	name := r.Handle["application"]
-	ctx := context.Background()
-	h.sync(name, "Succeeded", map[string]any{"kind": "Deployment", "name": "web", "status": "Synced", "health": map[string]any{"status": "Healthy"}})
-	h.live(i, "Deployment", "web", "uid-web")
-	stale := []port.AppliedObject{{ObjectRef: execution.ObjectRef{APIVersion: "apps/v1", Kind: "Deployment", Name: "old"}, UID: "uid-old"}}
-	if err := h.p.PruneReleasedObjects(ctx, i, r, stale); err != nil || len(h.spoke.removed) != 1 {
-		t.Fatalf("prune: %v %v", err, h.spoke.removed)
-	}
-	current := []port.AppliedObject{{ObjectRef: execution.ObjectRef{APIVersion: "apps/v1", Kind: "Deployment", Name: "web"}, UID: "uid-web"}}
-	if err := h.p.PruneReleasedObjects(ctx, i, r, current); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatalf("an object of the ready revision must never be pruned: %v", err)
-	}
-	// The other Environment still reads the repository: only this
-	// Environment's AppProject goes with its last Application.
-	h.cluster.objects[key("Application", "other-env")] = map[string]any{"kind": "Application", "metadata": map[string]any{"name": "other-env", "uid": "x"},
-		"spec": map[string]any{"project": "orch-env-other", "source": map[string]any{"repoURL": "https://github.com/acme/app-deploy.git"}}}
+	// Argo CD still manages the object, then syncs the removal and keeps the
+	// object as requiresPruning.
+	h.application(r.Handle["commit"], map[string]any{"kind": "Deployment", "name": "web", "namespace": "shop-staging"})
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		h.application(strings.Repeat("9", 40), map[string]any{"kind": "Deployment", "name": "web", "namespace": "shop-staging", "requiresPruning": true})
+	}()
 	proof, err := h.p.Withdraw(ctx, i, r)
-	if err != nil || !proof.ManagementStopped || len(h.spoke.removed) != 1 || !slices.Equal(h.cluster.deleted, []string{name, projectName(i)}) {
-		t.Fatalf("withdraw: %v %+v %v", err, proof, h.cluster.deleted)
+	if err != nil || !proof.ManagementStopped || len(proof.RetainedObjects) != 1 {
+		t.Fatalf("withdraw: %+v %v", proof, err)
 	}
-	delete(h.cluster.objects, key("Application", "other-env"))
-	// Idempotent once the Application is gone.
-	if proof, err := h.p.Withdraw(ctx, i, r); err != nil || !proof.ManagementStopped || h.cluster.deleted[len(h.cluster.deleted)-1] != repoSecretName("org", "https://github.com/acme/app-deploy.git") {
-		t.Fatalf("repeat withdraw must release the unused reader credential: %v %v", err, h.cluster.deleted)
+	if _, kept := h.index.dirs["applications/orch-app-shop-staging"]; !kept {
+		t.Fatal("the index entry must stay while the route unit remains")
 	}
-	if err := h.p.RemoveRetainedObjects(ctx, i, r, current); err != nil || len(h.spoke.removed) != 2 {
-		t.Fatalf("remove retained: %v", err)
+
+	h.reader.mu.Lock()
+	delete(h.reader.apps, "orch-app-shop-staging") // the ApplicationSet deleted it
+	h.reader.mu.Unlock()
+	if _, err := h.p.Withdraw(ctx, route, routeReceipt); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.deploy.dirs) != 0 {
+		t.Fatalf("deploy repository %v", h.deploy.dirs)
+	}
+	if _, kept := h.index.dirs["applications/orch-app-shop-staging"]; kept {
+		t.Fatal("the index entry must be deleted with the last unit")
 	}
 }
 
-func TestRepositoryBindingAndConfiguration(t *testing.T) {
-	p := &Provider{}
-	b := port.BindingVersion{ID: "binding", Version: 1, OrganizationID: "org", ProviderKind: Kind, Config: map[string]string{"repositoryOwner": "acme", "repositoryAPI": "https://api.github.com", "repositoryHost": "https://github.com", "repositoryPrefix": "orch-app-", "root": "environments"}}
-	if err := p.ValidateConfiguration(b); err != nil {
+func TestVerifyReadsApplicationsAndTheIndexRepository(t *testing.T) {
+	h := newHarness()
+	ctx := context.Background()
+	saved := port.BindingVersion{ID: "binding", Version: 1, OrganizationID: "org", ProviderKind: Kind, Config: map[string]string{"repositoryOwner": "acme", "repositoryHost": "https://github.com", "repositoryAPI": "https://api.github.com", "repositoryPrefix": "orch-app-", "root": "environments", "argocdNamespace": "argocd", "cluster.prd-account": "poc112"}}
+	if err := h.p.ValidateConfiguration(saved); err != nil {
 		t.Fatal(err)
 	}
-	b.Config["caBundle"] = ""
-	if err := p.ValidateConfiguration(b); err != nil {
-		t.Fatal("platform Git without a CA is accepted:", err)
+	if v, err := h.p.Verify(ctx, saved); err != nil || !v.Ready {
+		t.Fatalf("verify: %+v %v", v, err)
 	}
-	ca := b.Clone()
-	ca.Config["caBundle"] = "-----BEGIN CERTIFICATE-----"
-	if _, err := ParseConfig(ca.Config); !errors.Is(err, ErrGitCA) {
-		t.Fatalf("private CA: %v", err)
+	missing := saved.Clone()
+	missing.Config["argocdIndexRepository"] = "absent"
+	if v, _ := h.p.Verify(ctx, missing); v.Ready || v.ReasonCode != "ARGOCD_INDEX_UNAVAILABLE" {
+		t.Fatalf("absent index: %+v", v)
 	}
-	bad := b.Clone()
-	bad.Config["workspace"] = "fleet-local"
-	if p.ValidateConfiguration(bad) == nil {
-		t.Fatal("Fleet topology keys are not Argo CD configuration")
+	h.reader.listErr = errors.New("forbidden")
+	if v, _ := h.p.Verify(ctx, saved); v.Ready || v.ReasonCode != "ARGOCD_READ_FAILED" {
+		t.Fatalf("read failure: %+v", v)
 	}
-	repo := domain.ApplicationRepository{ID: "r", OrganizationID: "org", ApplicationID: "shop", BindingID: "binding", BindingVersion: 1, Name: "orch-app-shop", CloneURL: "https://github.com/acme/orch-app-shop.git", Branch: "main", Status: "READY"}
-	bound, err := p.BindApplicationRepository(b, repo, "production")
-	if err != nil && !errors.Is(err, ErrConfig) {
-		t.Fatal(err)
+	bound := saved.Clone()
+	bound.Config["repositoryURL"] = deployRepo
+	if err := h.p.ValidateConfiguration(bound); err == nil {
+		t.Fatal("a saved binding must not carry a deploy repository")
 	}
-	if err == nil {
-		cfg, err := ParseConfig(bound.Config)
-		if err != nil || cfg.RepositoryURL != repo.CloneURL || cfg.Root != "environments/production" || cfg.EnvironmentKey != "production" {
-			t.Fatalf("bound: %v %+v", err, cfg)
-		}
+	bad := saved.Clone()
+	bad.Config["cluster.prd account"] = "x"
+	if err := h.p.ValidateConfiguration(bad); err == nil {
+		t.Fatal("invalid account key accepted")
+	}
+
+	sample, err := ApplicationSetSample(saved)
+	if err != nil || !strings.Contains(sample, "repoURL: "+indexRepo) || !strings.Contains(sample, "path: applications/*/application.json") || !strings.Contains(sample, "prune: false") {
+		t.Fatalf("sample %v\n%s", err, sample)
 	}
 }

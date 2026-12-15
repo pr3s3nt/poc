@@ -169,7 +169,6 @@ func TestEnvironmentReleaseMergesWorkloadsAndKeepsLastSuccessfulSecret(t *testin
 	}
 }
 
-
 func TestEnvironmentReleaseNamesTheFailingWorkload(t *testing.T) {
 	c, p, ctx, req := environmentFixture(t)
 	c.Deadline = time.Second
@@ -209,10 +208,6 @@ func TestEnvironmentBundleIsNotUsedWhileLegacyUnitsAreActive(t *testing.T) {
 		t.Fatalf("legacy Environment = %v %v", uses, err)
 	}
 }
-
-
-
-
 
 // ADR-045 §5: Job manifests are refused before any write.
 func TestEnvironmentReleaseRefusesJobs(t *testing.T) {

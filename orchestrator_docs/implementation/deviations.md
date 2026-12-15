@@ -12,6 +12,17 @@ Direct is historical migration/cleanup only; real deployments require CD. The
 optional/default-Direct descriptions and live acceptance below predate that
 change. VSO-through-CD lifecycle acceptance still requires an authorized new run.
 
+## IMP-118 — Argo CD read account (2026-12-15)
+
+ADR-045 needs only `get`/`list` of `applications.argoproj.io` in the Argo CD
+namespace, but UC-04 verification of a Kubernetes account requires permission
+to create namespaces, Deployments, StatefulSets, Services and Secrets. A
+dedicated read-only ServiceAccount is therefore refused
+(`VERIFICATION_PERMISSION_DENIED`); the Argo CD configuration uses an existing
+infrastructure account of the cluster running Argo CD. The provider still only
+lists Applications through it. Resolving this needs a UC-04 decision on a
+read-only account kind.
+
 ## IMP-039 — Delivery reconciliation design (2026-10-28)
 
 [ADR-030](../architecture/decisions/ADR-030-delivery-reconciliation.md) is the

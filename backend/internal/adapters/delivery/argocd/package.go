@@ -26,7 +26,7 @@ type Package struct {
 	Bodies      []map[string]any
 }
 
-// UnitName is the stable Application name of one delivery unit.
+// UnitName is the stable identity of one delivery unit.
 func UnitName(scope domain.Scope) string {
 	raw, _ := json.Marshal(domain.Scope{OrganizationID: scope.OrganizationID, EnvironmentID: scope.EnvironmentID, UnitKey: scope.UnitKey})
 	return "orch-" + hash(string(raw))[:24]
@@ -44,18 +44,16 @@ func validObjectName(s string) bool {
 	return true
 }
 
-// unitPath keeps the Fleet repository layout (ADR-044 §6): per Application
-// repositories use readable unit paths, a shared repository the unit name.
+// unitPath is the readable unit directory below environments/<env> of the
+// per-application repository (ADR-045 §2).
 func unitPath(i port.Intent, cfg Config) (string, error) {
 	if cfg.ApplicationID == "" {
-		return path.Join(cfg.Root, UnitName(i.Revision.Scope)), nil
+		return "", ErrConfig
 	}
 	var rel string
 	switch {
 	case i.Revision.Scope.UnitKey == domain.EnvironmentAppUnit && i.Revision.Phase == domain.Rollout:
 		rel = "app"
-	case i.Revision.Scope.UnitKey == domain.EnvironmentMigrateUnit && i.Revision.Phase == domain.Job:
-		rel = "migrate"
 	case i.Revision.Scope.UnitKey == domain.EnvironmentAppUnit || i.Revision.Scope.UnitKey == domain.EnvironmentMigrateUnit:
 		return "", ErrConfig
 	default:
@@ -72,8 +70,8 @@ func unitPath(i port.Intent, cfg Config) (string, error) {
 }
 
 // PackageUnit admits the same object classes as Fleet: no Secret bytes (only
-// public certificate Secrets), Vault Secrets Operator kinds, Jobs only in the
-// Job phase and without TTL, no Helm hooks.
+// public certificate Secrets), Vault Secrets Operator kinds, no Job
+// (ADR-045 §5), no Helm hooks and no Argo CD annotations.
 func PackageUnit(i port.Intent, manifests []execution.Manifest) (Package, error) {
 	if err := i.Validate(); err != nil {
 		return Package{}, err
@@ -100,14 +98,8 @@ func PackageUnit(i port.Intent, manifests []execution.Manifest) (Package, error)
 		if strings.HasPrefix(m.APIVersion, "secrets.hashicorp.com/") && (m.APIVersion != "secrets.hashicorp.com/v1beta1" || (m.Kind != "VaultConnection" && m.Kind != "VaultAuth" && m.Kind != "VaultStaticSecret")) {
 			return Package{}, domain.ErrUnsupported
 		}
-		if (i.Revision.Phase == domain.Job) != (m.Kind == "Job") {
-			return Package{}, ErrConfig
-		}
-		if m.Kind == "Job" {
-			spec, _ := m.Object["spec"].(map[string]any)
-			if _, ttl := spec["ttlSecondsAfterFinished"]; ttl {
-				return Package{}, domain.ErrUnsupported
-			}
+		if i.Revision.Phase == domain.Job || m.Kind == "Job" {
+			return Package{}, domain.ErrJobUnsupported
 		}
 		raw, err := json.Marshal(m.Object)
 		if err != nil {
@@ -169,6 +161,6 @@ func PackageUnit(i port.Intent, manifests []execution.Manifest) (Package, error)
 	if err != nil {
 		return Package{}, err
 	}
-	pkg.Publication = gitport.Intent{ID: i.ID, DestinationKey: hash(cfg.RepositoryURL, cfg.Branch), Branch: cfg.Branch, Path: dir, Files: files, TreeDigest: gitport.Digest(files)}
+	pkg.Publication = publication(i.ID, cfg, dir, files)
 	return pkg, nil
 }

@@ -93,18 +93,9 @@ func (s *Server) writePendingError(w http.ResponseWriter, err error) {
 		writeCode(w, codeFleetDefinitionTarget, "")
 		return
 	}
-	var argo *pending.ArgoTargetUnavailable
-	if errors.As(err, &argo) {
-		params := map[string]string{"reason": argo.Reason}
-		if argo.Cluster != "" {
-			params["cluster"] = argo.Cluster
-		}
-		writeFailure(w, failure{code: codeArgoTargetUnavailable, params: params})
-		return
-	}
-	var addons *pending.AddonsRequired
-	if errors.As(err, &addons) {
-		writeFailure(w, failure{code: codeAddonsRequired, params: map[string]string{"reason": codeAddonsRequired, "cluster": addons.Cluster, "addons": strings.Join(addons.Missing, ",")}})
+	var unmapped *pending.ArgoClusterUnmapped
+	if errors.As(err, &unmapped) {
+		writeFailure(w, failure{code: codeArgoClusterUnmapped, params: map[string]string{"reason": codeArgoClusterUnmapped, "cluster": unmapped.Cluster}})
 		return
 	}
 	var mismatch *pending.FleetTargetMismatch

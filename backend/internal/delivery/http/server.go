@@ -23,7 +23,6 @@ import (
 	"orchestrator/internal/application/authentication"
 	"orchestrator/internal/application/catalog"
 	catalogapp "orchestrator/internal/application/catalogrelease"
-	"orchestrator/internal/application/clustersetup"
 	appconfig "orchestrator/internal/application/configuration"
 	connectionapp "orchestrator/internal/application/connection"
 	deliveryapp "orchestrator/internal/application/delivery"
@@ -73,7 +72,6 @@ type Server struct {
 	appDeletion     *appdeletion.Service
 	effectiveness   *effectivenessapp.Service
 	diagnostics     *accountdiag.Service
-	clusterSetup    *clustersetup.Service
 	store           persistence.Store
 	seedOptions     seed.Options
 	uiDir           string
@@ -118,9 +116,7 @@ type Config struct {
 	// Diagnostics serves Infrastructure Account diagnostic reports; nil
 	// answers 503 on the diagnostic routes.
 	Diagnostics *accountdiag.Service
-	// ClusterSetup serves UC-19 Argo CD hub, spokes and add-ons; nil answers 503.
-	ClusterSetup *clustersetup.Service
-	Store        persistence.Store
+	Store       persistence.Store
 	// ModuleRegistry is the verified Terraform module registry used by
 	// Definition registration (verify) and capability metadata (read-only).
 	ModuleRegistry moduleregistry.Registry
@@ -154,7 +150,6 @@ func NewServer(cfg Config) *Server {
 		appDeletion:     cfg.AppDeletion,
 		effectiveness:   effectivenessapp.New(cfg.Store, effectivenessapp.OriginOf(cfg.SeedOptions.Profile)),
 		diagnostics:     cfg.Diagnostics,
-		clusterSetup:    cfg.ClusterSetup,
 		store:           cfg.Store,
 		seedOptions:     cfg.SeedOptions,
 		uiDir:           cfg.UIDir,
@@ -285,7 +280,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/connections/git", s.handleRegisterGitConnection)
 	s.mux.HandleFunc("POST /api/v1/connections/kubernetes/inspect", s.handleInspectKubeconfig)
 	s.registerDriverAccountRoutes()
-	s.registerArgoCDRoutes()
 	s.mux.HandleFunc("POST /api/v1/deployments", s.handleCreateDeployment)
 	s.mux.HandleFunc("POST /api/v1/applications/{id}/environments/{env}/rollback-preview", s.handlePreviewRollback)
 	s.mux.HandleFunc("POST /api/v1/applications/{id}/environments/{env}/rollback", s.handleRollback)

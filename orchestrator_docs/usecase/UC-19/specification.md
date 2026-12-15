@@ -25,10 +25,9 @@ mọi ứng dụng dùng cấu hình CD này được giao theo GitOps: Console 
 
 - **PRE-01:** Người dùng đăng nhập với role ADMIN hoặc PLATFORM_ENGINEER.
 - **PRE-02:** Platform team đã cài Argo CD, đăng ký các cụm đích, tạo AppProject
-  và repo chỉ mục, cấp quyền chỉ đọc Application trong namespace của Argo CD
-  ([runbook](../../operations/argocd-gitops.md)).
-- **PRE-03:** Có một tài khoản hạ tầng `READY` tới cụm chạy Argo CD với quyền
-  chỉ đọc đó, một Git Connection có quyền tạo repo, và tài khoản hạ tầng của các
+  và repo chỉ mục ([runbook](../../operations/argocd-gitops.md)).
+- **PRE-03:** Có một tài khoản hạ tầng `READY` tới cụm chạy Argo CD (đọc được
+  Application trong namespace của Argo CD), một Git Connection có quyền tạo repo, và tài khoản hạ tầng của các
   cụm đích ([UC-04](../UC-04/specification.md)).
 
 ## Trigger
@@ -44,7 +43,7 @@ mọi ứng dụng dùng cấu hình CD này được giao theo GitOps: Console 
    `orch-argocd-index`) và nhập tên cụm trong Argo CD cho từng tài
    khoản hạ tầng của cụm đích.
 2. **CFG-02:** Hệ thống lưu version mới và xác minh: liệt kê được Application
-   trong namespace bằng tài khoản đọc; Git Connection ghi được repo chỉ mục. Đạt thì cấu
+   trong namespace bằng tài khoản đọc; Git Connection đọc được nhánh `main` của repo chỉ mục. Đạt thì cấu
    hình `READY`.
 3. **CFG-03:** Trang hiện **ApplicationSet mẫu** đã điền repo chỉ mục,
    namespace và nút **Sao chép**. Platform team áp nó một lần cho Argo CD.
@@ -82,7 +81,7 @@ mọi ứng dụng dùng cấu hình CD này được giao theo GitOps: Console 
 ## Luồng lỗi
 
 - **ERR-01:** Tài khoản đọc không liệt kê được Application → cấu hình `FAILED`
-  với lý do `ARGOCD_READ_FAILED`; không ghi được repo chỉ mục → lý do
+  với lý do `ARGOCD_READ_FAILED`; không đọc được repo chỉ mục → lý do
   `ARGOCD_INDEX_UNAVAILABLE`.
 - **ERR-02:** Tài khoản cụm đích chưa có tên cụm Argo CD → Preview `BLOCKED`
   (`ARGOCD_CLUSTER_UNMAPPED`), không ghi gì.

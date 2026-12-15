@@ -1,7 +1,7 @@
 import { api } from '../../shared/api/client';
 import type { DeliveryBinding } from './api';
 
-export type ConfigField = { key: string; labelKey: string; kind: 'text' | 'url' | 'textarea' | 'account' | 'choice' | 'gitConnection'; required: boolean; default?: string; advanced?: boolean; readOnly?: boolean; visibleWhenKey?: string; visibleWhenValue?: string; choices?: { value: string; labelKey: string }[] };
+export type ConfigField = { key: string; labelKey: string; kind: 'text' | 'url' | 'textarea' | 'account' | 'choice' | 'gitConnection' | 'clusterMap'; required: boolean; default?: string; advanced?: boolean; readOnly?: boolean; visibleWhenKey?: string; visibleWhenValue?: string; choices?: { value: string; labelKey: string }[] };
 export type GitConnection = { key: string; name: string; url?: string; status: string };
 export const getConnections = async () => (await api<{ connections: { key: string; name: string; kind: string; status: string; config?: Record<string, unknown> }[] }>('/connections')).connections;
 export const createGitConnection = (input: { name: string; url: string; username: string; token: string }) => api<{ key: string }>('/connections/git', { method: 'POST', body: JSON.stringify(input) });
@@ -21,3 +21,6 @@ export const inspectProvider = (provider: string, account: { key: string; versio
 export type PlatformDefault = { bindingId: string; bindingVersion: number; revision: number };
 export const getPlatformDefault = () => api<PlatformDefault>('/delivery-default');
 export const setPlatformDefault = (b: BindingSummary, current: PlatformDefault) => api<PlatformDefault>('/delivery-default', { method: 'PUT', body: JSON.stringify({ bindingId: b.id, bindingVersion: b.version, expectedRevision: current.revision }) });
+
+// UC-19 CFG-03: the Argo CD ApplicationSet sample of a binding version; no credential.
+export const getApplicationSetSample = async (id: string, version: number) => (await api<{ yaml: string }>(`/delivery-bindings/${encodeURIComponent(id)}/argocd-applicationset?version=${version}`)).yaml;

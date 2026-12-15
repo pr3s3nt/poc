@@ -1,6 +1,9 @@
-// Package argocd implements the ADR-044 §6 Argo CD delivery provider: the
-// same Git publication as Fleet, one hub Application per delivery unit pinned
-// to the published commit, and guarded cleanup on the spoke.
+// Package argocd implements the ADR-045 Argo CD GitOps delivery provider: the
+// Console publishes each Environment's units into the application's deploy
+// repository and one Environment entry into the platform team's index
+// repository; the platform team's ApplicationSet turns each entry into one
+// Application, and the provider only reads that Application (read-only
+// account) and the target cluster.
 package argocd
 
 import (
@@ -11,6 +14,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 
 	domain "orchestrator/internal/domain/delivery"
@@ -20,43 +24,88 @@ import (
 // Kind is the provider kind registered for Argo CD bindings.
 const Kind = "argocd"
 
+// clusterPrefix keys the Argo CD cluster name of one target account.
+const clusterPrefix = "cluster."
+
+// DefaultIndexRepository is the index repository name when none is set.
+const DefaultIndexRepository = "orch-argocd-index"
+
+// IndexBranch is the branch of the index repository the ApplicationSet reads.
+const IndexBranch = "main"
+
 var (
 	ErrConfig     = errors.New("argocd: invalid binding configuration")
-	ErrOwnership  = errors.New("argocd: controller ownership or incarnation mismatch")
-	ErrController = errors.New("argocd: controller operation could not be confirmed")
-	ErrHub        = errors.New("argocd: the organization has no READY hub for this binding")
-	ErrSpoke      = errors.New("argocd: the target cluster is not a READY spoke")
-	// ErrGitCA: a private Git CA would have to be written into the hub's
-	// shared argocd-tls-certs-cm, which this provider does not own yet.
-	ErrGitCA = errors.New("argocd: a private Git CA bundle is not supported yet")
+	ErrOwnership  = errors.New("argocd: Application or object ownership mismatch")
+	ErrController = errors.New("argocd: Argo CD state could not be read")
+	// ErrClusterUnmapped: the target account has no Argo CD cluster name.
+	ErrClusterUnmapped = errors.New("argocd: the target account has no Argo CD cluster name")
+	// ErrGitCA: a private Git CA is configured by the platform team in Argo CD,
+	// not through the Console.
+	ErrGitCA = errors.New("argocd: a private Git CA bundle is not supported")
 )
 
 var (
-	label   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-	gitRef  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$`)
-	allowed = map[string]bool{"gitConnectionKey": true, "repositoryURL": true, "branch": true, "root": true,
+	label       = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	gitRef      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$`)
+	accountKey  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+	clusterName = regexp.MustCompile(`^[^\s\x00-\x1f\x7f]{1,253}$`)
+	// repositorySegment is one repository name accepted by Git hosts.
+	repositorySegment = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+	allowedFixed      = map[string]bool{"gitConnectionKey": true, "repositoryURL": true, "branch": true, "root": true,
 		"repositoryOwner": true, "repositoryAPI": true, "repositoryHost": true, "repositoryPrefix": true,
-		"applicationID": true, "environmentKey": true, "applicationRepoName": true, "caBundle": true}
+		"applicationID": true, "environmentKey": true, "applicationRepoName": true, "caBundle": true, "argocdNamespace": true, "argocdIndexRepository": true}
 )
 
-// Config is nonsecret publication topology only. The hub comes from the
-// Organization and the destination from the delivery target's Connection.
+// Config is nonsecret publication topology and the Argo CD view.
 type Config struct {
 	RepositoryURL, Branch, Root   string
 	ApplicationID, EnvironmentKey string
-	Policy                        domain.RepositoryPolicy
+	Namespace                     string
+	// IndexURL is the clone URL of the index repository (ADR-045 §2); empty
+	// until the Git Connection resolved the repository owner.
+	IndexURL string
+	// Clusters maps a target infrastructure account key to its Argo CD
+	// cluster name.
+	Clusters map[string]string
+	Policy   domain.RepositoryPolicy
 }
 
 func ParseConfig(raw map[string]string) (Config, error) {
-	for k := range raw {
-		if !allowed[k] {
+	c := Config{RepositoryURL: raw["repositoryURL"], Branch: raw["branch"], Root: raw["root"], ApplicationID: raw["applicationID"], EnvironmentKey: raw["environmentKey"], Namespace: raw["argocdNamespace"], Clusters: map[string]string{}}
+	for k, v := range raw {
+		if name, ok := strings.CutPrefix(k, clusterPrefix); ok {
+			if !accountKey.MatchString(name) || !clusterName.MatchString(v) {
+				return Config{}, ErrConfig
+			}
+			c.Clusters[name] = v
+			continue
+		}
+		if !allowedFixed[k] {
 			return Config{}, ErrConfig
 		}
 	}
 	if strings.TrimSpace(raw["caBundle"]) != "" {
 		return Config{}, ErrGitCA
 	}
-	c := Config{RepositoryURL: raw["repositoryURL"], Branch: raw["branch"], Root: raw["root"], ApplicationID: raw["applicationID"], EnvironmentKey: raw["environmentKey"]}
+	if c.Namespace == "" {
+		c.Namespace = "argocd"
+	}
+	if !label.MatchString(c.Namespace) {
+		return Config{}, ErrConfig
+	}
+	index := raw["argocdIndexRepository"]
+	if index == "" {
+		index = DefaultIndexRepository
+	}
+	if !repositorySegment.MatchString(index) || strings.HasSuffix(index, ".git") {
+		return Config{}, ErrConfig
+	}
+	if owner, host := raw["repositoryOwner"], strings.TrimRight(raw["repositoryHost"], "/"); owner != "" && host != "" {
+		c.IndexURL = host + "/" + owner + "/" + index + ".git"
+		if u, err := url.Parse(c.IndexURL); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			return Config{}, ErrConfig
+		}
+	}
 	if (c.ApplicationID == "") != (c.EnvironmentKey == "") || (c.ApplicationID != "" && (!label.MatchString(c.ApplicationID) || (c.EnvironmentKey != "staging" && c.EnvironmentKey != "production"))) {
 		return Config{}, ErrConfig
 	}
@@ -65,6 +114,10 @@ func ParseConfig(raw map[string]string) (Config, error) {
 		if c.Policy.Validate() != nil {
 			return Config{}, ErrConfig
 		}
+		return c, nil
+	}
+	if c.RepositoryURL == "" && c.ApplicationID == "" {
+		// Saved before the Git Connection resolved the owner: nothing to publish yet.
 		return c, nil
 	}
 	u, err := url.Parse(c.RepositoryURL)
@@ -80,19 +133,26 @@ func ParseConfig(raw map[string]string) (Config, error) {
 	return c, nil
 }
 
-// ConfigurationFields is the simplified CD form: only the Git Connection.
+// ConfigurationFields: Git Connection, the Argo CD namespace, the index
+// repository and the cluster name of each target account (UC-19 CFG-01). The
+// read-only Argo CD account is the binding's management account.
 func (p *Provider) ConfigurationFields() []port.ConfigurationField {
-	return []port.ConfigurationField{{Key: "gitConnectionKey", Kind: "gitConnection", LabelKey: "cd.fields.gitConnectionKey"}}
+	return []port.ConfigurationField{
+		{Key: "gitConnectionKey", Kind: "gitConnection", LabelKey: "cd.fields.gitConnectionKey"},
+		{Key: "argocdNamespace", Kind: "text", Required: true, Default: "argocd", LabelKey: "cd.fields.argocdNamespace"},
+		{Key: "argocdIndexRepository", Kind: "text", Required: true, Default: DefaultIndexRepository, LabelKey: "cd.fields.argocdIndexRepository"},
+		{Key: "cluster", Kind: "clusterMap", LabelKey: "cd.fields.argocdClusters"},
+	}
 }
 
 // DefaultConfiguration supplies the per-application repository policy the
 // form never asks about; submitted values win.
 func (p *Provider) DefaultConfiguration() map[string]string {
-	return map[string]string{"repositoryAPI": "https://api.github.com", "repositoryHost": "https://github.com", "repositoryPrefix": "orch-app-", "root": "environments"}
+	return map[string]string{"repositoryAPI": "https://api.github.com", "repositoryHost": "https://github.com", "repositoryPrefix": "orch-app-", "root": "environments", "argocdNamespace": "argocd", "argocdIndexRepository": DefaultIndexRepository}
 }
 
 func (p *Provider) ValidateConfiguration(b port.BindingVersion) error {
-	if b.Config["applicationID"] != "" || b.Config["environmentKey"] != "" {
+	if b.Config["applicationID"] != "" || b.Config["environmentKey"] != "" || b.Config["repositoryURL"] != "" {
 		return ErrConfig
 	}
 	_, err := ParseConfig(b.Config)
@@ -103,7 +163,7 @@ func (p *Provider) ValidateConfiguration(b port.BindingVersion) error {
 }
 
 // RepositoryPolicy and BindApplicationRepository give every Application its
-// own repository, exactly like Fleet (ADR-044 §6: repository layout unchanged).
+// own repository, like Fleet (ADR-033).
 func (p *Provider) RepositoryPolicy(b domain.BindingVersion) (domain.RepositoryPolicy, error) {
 	if b.Config["repositoryOwner"] == "" {
 		return domain.RepositoryPolicy{}, nil
@@ -136,8 +196,7 @@ func (p *Provider) PublicationDestination(b port.BindingVersion) (string, error)
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256([]byte(cfg.RepositoryURL + "\x00" + cfg.Branch))
-	return hex.EncodeToString(sum[:]), nil
+	return hash(cfg.RepositoryURL + "\x00" + cfg.Branch), nil
 }
 
 func hash(parts ...string) string {
@@ -145,8 +204,58 @@ func hash(parts ...string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// InspectConfiguration has nothing to discover: the hub and spokes come from
-// cluster setup (UC-19), never from the form.
+// InspectConfiguration has nothing to discover: cluster names come from the
+// platform team's Argo CD.
 func (p *Provider) InspectConfiguration(context.Context, port.BindingVersion) (port.ConfigurationDiscovery, error) {
 	return port.ConfigurationDiscovery{Options: map[string][]port.ConfigurationOption{}}, nil
+}
+
+// ClusterFor returns the Argo CD cluster name of a target account.
+func ClusterFor(raw map[string]string, account string) (string, bool) {
+	name := raw[clusterPrefix+account]
+	return name, account != "" && name != ""
+}
+
+// MappedAccounts lists the target accounts with an Argo CD cluster name.
+func MappedAccounts(raw map[string]string) []string {
+	var out []string
+	for k := range raw {
+		if name, ok := strings.CutPrefix(k, clusterPrefix); ok {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// repositoryName is the last path segment of the clone URL without ".git".
+func repositoryName(cloneURL string) string {
+	u, err := url.Parse(cloneURL)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSuffix(path.Base(strings.TrimSuffix(u.Path, "/")), ".git")
+}
+
+// ApplicationName is "<repository>-<env>" (ADR-045 §2), lower-cased; a name
+// that is not a DNS label falls back to a stable hash.
+func ApplicationName(cfg Config) string {
+	name := strings.ToLower(repositoryName(cfg.RepositoryURL)) + "-" + cfg.EnvironmentKey
+	if len(name) <= 63 && label.MatchString(name) {
+		return name
+	}
+	return "orch-" + hash(cfg.RepositoryURL, cfg.EnvironmentKey)[:24] + "-" + cfg.EnvironmentKey
+}
+
+// sameRepository compares clone URLs ignoring a ".git" suffix, a trailing
+// slash and host case.
+func sameRepository(a, b string) bool {
+	norm := func(s string) string {
+		u, err := url.Parse(strings.TrimSpace(s))
+		if err != nil {
+			return s
+		}
+		return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host) + strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), ".git")
+	}
+	return a != "" && norm(a) == norm(b)
 }

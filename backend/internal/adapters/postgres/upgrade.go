@@ -50,7 +50,13 @@ var versionElevenSQL string
 var versionTwelveSQL string
 
 //go:embed migrations/version-013.sql
+var versionThirteenSQL string
+
+//go:embed migrations/version-014.sql
 var versionSQL string
+
+//go:embed migrations/014-drop-argocd-cluster-setup.sql
+var dropClusterSetupUpgradeSQL string
 
 //go:embed migrations/013-argocd-cluster-setup.sql
 var clusterSetupUpgradeSQL string
@@ -153,7 +159,10 @@ func recordUpgrade(ctx context.Context, tx pgx.Tx, source string) error {
 	if err := recordVersionTwelve(ctx, tx); err != nil {
 		return err
 	}
-	return recordVersionThirteen(ctx, tx)
+	if err := recordVersionThirteen(ctx, tx); err != nil {
+		return err
+	}
+	return recordVersionFourteen(ctx, tx)
 }
 func recordVersionOne(ctx context.Context, tx pgx.Tx, source string) error {
 	_, err := tx.Exec(ctx, `INSERT INTO schema_upgrade_history(version,migration_sha256,source_sha256) VALUES(1,$1,$2)`, migrationChecksum(), source)
@@ -219,8 +228,12 @@ func recordVersionThirteen(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `INSERT INTO schema_upgrade_history(version,migration_sha256,source_sha256) VALUES(13,$1,$2)`, digest(clusterSetupUpgradeSQL), digest(versionTwelveSQL))
 	return err
 }
+func recordVersionFourteen(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `INSERT INTO schema_upgrade_history(version,migration_sha256,source_sha256) VALUES(14,$1,$2)`, digest(dropClusterSetupUpgradeSQL), digest(versionThirteenSQL))
+	return err
+}
 func verifyUpgradeHistory(ctx context.Context, tx pgx.Tx) error {
-	return verifyHistoryThrough(ctx, tx, 13)
+	return verifyHistoryThrough(ctx, tx, 14)
 }
 func verifyHistoryThrough(ctx context.Context, tx pgx.Tx, want int) error {
 	rows, err := tx.Query(ctx, `SELECT version,migration_sha256,source_sha256 FROM schema_upgrade_history ORDER BY version`)
@@ -254,6 +267,8 @@ func verifyHistoryThrough(ctx context.Context, tx pgx.Tx, want int) error {
 			valid = valid && checksum == digest(managedDeliveryUpgradeSQL) && source == digest(versionFourSQL)
 		case 6:
 			valid = valid && checksum == digest(definitionVersionsUpgradeSQL) && source == digest(versionFiveSQL)
+		case 14:
+			valid = valid && checksum == digest(dropClusterSetupUpgradeSQL) && source == digest(versionThirteenSQL)
 		case 13:
 			valid = valid && checksum == digest(clusterSetupUpgradeSQL) && source == digest(versionTwelveSQL)
 		case 12:
@@ -288,35 +303,54 @@ func verifyHistoryThrough(ctx context.Context, tx pgx.Tx, want int) error {
 	return nil
 }
 
-// compareSchemaSQL builds a private reference in the same transaction; no data
-// from the user's schema is copied. Only structural metadata is compared.
+// compareSchemaSQL builds a private reference inside a savepoint of the same
+// transaction; no data from the user's schema is copied. Only structural
+// metadata is compared. Rolling the savepoint back removes the reference and
+// releases its locks, so a long upgrade chain does not fill the lock table.
 func compareSchemaSQL(ctx context.Context, tx pgx.Tx, schema, sql string) error {
 	actual, err := catalogDump(ctx, tx, schema)
 	if err != nil {
 		return err
 	}
-	const ref = "orch_upgrade_reference"
-	// CREATE refuses any preexisting object: never drop an object we did not create.
-	if _, err = tx.Exec(ctx, `CREATE SCHEMA `+ref); err != nil {
-		return fmt.Errorf("postgres: create upgrade reference (%s)", sqlState(err))
-	}
-	if err = useSchema(ctx, tx, ref); err != nil {
+	expected, err := referenceCatalog(ctx, tx, "orch_upgrade_reference", sql)
+	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, sql); err != nil {
-		return fmt.Errorf("postgres: build upgrade reference (%s)", sqlState(err))
-	}
-	expected, err := catalogDump(ctx, tx, ref)
-	if err != nil {
+	if err = useSchema(ctx, tx, schema); err != nil {
 		return err
 	}
 	if diff := firstDifference(expected, actual); diff != "" {
 		return resetRequired("schema differs at " + diff)
 	}
-	if _, err = tx.Exec(ctx, `DROP SCHEMA `+ref+` CASCADE`); err != nil {
-		return fmt.Errorf("postgres: remove upgrade reference (%s)", sqlState(err))
+	return nil
+}
+
+// referenceCatalog creates schema ref, runs sql in it and returns its catalog,
+// then rolls the savepoint back. CREATE SCHEMA refuses any preexisting object:
+// never touch an object we did not create.
+func referenceCatalog(ctx context.Context, tx pgx.Tx, ref, sql string) ([]string, error) {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: upgrade reference savepoint (%s)", sqlState(err))
 	}
-	return useSchema(ctx, tx, schema)
+	defer sp.Rollback(ctx) //nolint:errcheck // a failed rollback fails the outer transaction
+	if _, err = sp.Exec(ctx, `CREATE SCHEMA `+pgx.Identifier{ref}.Sanitize()); err != nil {
+		return nil, fmt.Errorf("postgres: create upgrade reference (%s)", sqlState(err))
+	}
+	if err = useSchema(ctx, sp, ref); err != nil {
+		return nil, err
+	}
+	if _, err = sp.Exec(ctx, sql); err != nil {
+		return nil, fmt.Errorf("postgres: build upgrade reference (%s)", sqlState(err))
+	}
+	expected, err := catalogDump(ctx, sp, ref)
+	if err != nil {
+		return nil, err
+	}
+	if err = sp.Rollback(ctx); err != nil {
+		return nil, fmt.Errorf("postgres: remove upgrade reference (%s)", sqlState(err))
+	}
+	return expected, nil
 }
 
 // upgradeDatabase runs only inside Setup's owner transaction and advisory lock.
@@ -341,6 +375,7 @@ func upgradeDatabase(ctx context.Context, tx pgx.Tx, schema string, roles Roles)
 		return false, nil
 	}
 	source := supportedSource(sum)
+	versionThirteen := identity == "orchestrator-schema-v13" && sum == digest(versionThirteenSQL)
 	versionTwelve := identity == "orchestrator-schema-v12" && sum == digest(versionTwelveSQL)
 	versionEleven := identity == "orchestrator-schema-v11" && sum == digest(versionElevenSQL)
 	versionTen := identity == "orchestrator-schema-v10" && sum == digest(versionTenSQL)
@@ -353,6 +388,9 @@ func upgradeDatabase(ctx context.Context, tx pgx.Tx, schema string, roles Roles)
 	versionThree := identity == "orchestrator-schema-v3" && sum == digest(versionThreeSQL)
 	versionOne := identity == "orchestrator-schema-v1" && sum == digest(versionOneSQL)
 	versionTwo := identity == "orchestrator-schema-v2" && sum == digest(versionTwoSQL)
+	if versionThirteen {
+		source = versionThirteenSQL
+	}
 	if versionTwelve {
 		source = versionTwelveSQL
 	}
@@ -389,7 +427,7 @@ func upgradeDatabase(ctx context.Context, tx pgx.Tx, schema string, roles Roles)
 	if versionTwo {
 		source = versionTwoSQL
 	}
-	if (!versionOne && !versionTwo && !versionThree && !versionFour && !versionFive && !versionSix && !versionSeven && !versionEight && !versionNine && !versionTen && !versionEleven && !versionTwelve && (identity != "orchestrator-fresh-baseline-v02" || source == "")) || name != schema {
+	if (!versionOne && !versionTwo && !versionThree && !versionFour && !versionFive && !versionSix && !versionSeven && !versionEight && !versionNine && !versionTen && !versionEleven && !versionTwelve && !versionThirteen && (identity != "orchestrator-fresh-baseline-v02" || source == "")) || name != schema {
 		return false, resetRequired("unsupported source version; a reviewed migration is required")
 	}
 	var count int
@@ -405,6 +443,12 @@ func upgradeDatabase(ctx context.Context, tx pgx.Tx, schema string, roles Roles)
 	}
 	if err = compareSchemaSQL(ctx, tx, schema, source); err != nil {
 		return false, err
+	}
+	if versionThirteen {
+		if err = verifyHistoryThrough(ctx, tx, 13); err != nil {
+			return false, err
+		}
+		return finishDropClusterSetupUpgrade(ctx, tx, schema)
 	}
 	if versionTwelve {
 		if err = verifyHistoryThrough(ctx, tx, 12); err != nil {
@@ -706,7 +750,7 @@ func finishClusterSetupUpgrade(ctx context.Context, tx pgx.Tx, schema string, ro
 	if _, err := tx.Exec(ctx, clusterSetupUpgradeSQL); err != nil {
 		return false, fmt.Errorf("postgres: apply upgrade 13 (%s)", sqlState(err))
 	}
-	if err := compareSchemaSQL(ctx, tx, schema, versionSQL); err != nil {
+	if err := compareSchemaSQL(ctx, tx, schema, versionThirteenSQL); err != nil {
 		return false, err
 	}
 	if err := recordVersionThirteen(ctx, tx); err != nil {
@@ -717,6 +761,25 @@ func finishClusterSetupUpgrade(ctx context.Context, tx pgx.Tx, schema string, ro
 		if _, err := tx.Exec(ctx, `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE `+pgx.Identifier{table}.Sanitize()+` TO `+console); err != nil {
 			return false, fmt.Errorf("postgres: grant upgrade 13 (%s)", sqlState(err))
 		}
+	}
+	return finishDropClusterSetupUpgrade(ctx, tx, schema)
+}
+
+// clusterSetupTables are the ADR-044 tables of migration 13, granted by that
+// step and dropped by migration 14.
+var clusterSetupTables = []string{"platform_registry_settings", "argocd_hubs", "argocd_spokes", "cluster_addons", "cluster_operations"}
+
+// finishDropClusterSetupUpgrade applies migration 14 (ADR-045), which drops
+// the ADR-044 tables, and records the version marker.
+func finishDropClusterSetupUpgrade(ctx context.Context, tx pgx.Tx, schema string) (bool, error) {
+	if _, err := tx.Exec(ctx, dropClusterSetupUpgradeSQL); err != nil {
+		return false, fmt.Errorf("postgres: apply upgrade 14 (%s)", sqlState(err))
+	}
+	if err := compareSchemaSQL(ctx, tx, schema, versionSQL); err != nil {
+		return false, err
+	}
+	if err := recordVersionFourteen(ctx, tx); err != nil {
+		return false, err
 	}
 	actual, err := catalogDump(ctx, tx, schema)
 	if err != nil {

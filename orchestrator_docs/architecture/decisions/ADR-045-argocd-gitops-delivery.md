@@ -29,8 +29,8 @@ conversation 2026-12-14/15. This record replaces
 
 | Who | Does |
 |---|---|
-| Platform team (once, outside the Console) | Installs Argo CD; registers every target cluster (`argocd cluster add` or a cluster Secret); creates the index repository, the AppProject, the repository credential template and the ApplicationSet shown by the Console; grants the Console a read-only account to the Argo CD namespace. |
-| Console | Writes each Environment's manifests into the application's deploy repository and its Environment entry into the index repository; reads the Environment's Application status with the read-only account; reads rollout and removes retained objects on the target cluster with the existing infrastructure account (UC-04). |
+| Platform team (once, outside the Console) | Installs Argo CD; registers every target cluster (`argocd cluster add` or a cluster Secret); creates the index repository, the AppProject, the repository credential template and the ApplicationSet shown by the Console. |
+| Console | Writes each Environment's manifests into the application's deploy repository and its Environment entry into the index repository; reads the Environment's Application status with the Argo CD account (get/list only); reads rollout and removes retained objects on the target cluster with the existing infrastructure account (UC-04). |
 | Argo CD | Generates one Application per Environment from the index entries and syncs it to the declared cluster and namespace. |
 
 Runbook: [Argo CD GitOps for the platform team](../../operations/argocd-gitops.md).
@@ -99,8 +99,10 @@ prune. CD configuration fields:
 - **Git Connection** — writer of the per-application repositories (ADR-034).
 - **Argo CD account** — an infrastructure account (UC-04) to the cluster running
   Argo CD, used only to get/list `applications.argoproj.io` in the Argo CD
-  namespace. The platform team grants it read-only RBAC; the Console never
-  writes through it.
+  namespace; the Console never writes through it. UC-04 registers only
+  accounts that can deploy workloads, so this is usually the account of that
+  cluster already used as a target; a dedicated read-only account cannot be
+  registered yet ([IMP-118](../../implementation/deviations.md#imp-118--argo-cd-read-account-2026-12-15)).
 - **Argo CD namespace** — default `argocd`.
 - **Index repository** — repository name under the Git owner, default
   `orch-argocd-index`.
@@ -109,8 +111,9 @@ prune. CD configuration fields:
   account without a mapping is refused in Preview (`ARGOCD_CLUSTER_UNMAPPED`).
 
 Verification lists Applications in the namespace with the Argo CD account
-(`ARGOCD_READ_FAILED` otherwise) and checks that the Git Connection can write
-the index repository (`ARGOCD_INDEX_UNAVAILABLE` otherwise).
+(`ARGOCD_READ_FAILED` otherwise) and checks that the Git Connection can clone
+the `main` branch of the index repository (`ARGOCD_INDEX_UNAVAILABLE`
+otherwise); write access is proven by the first deploy.
 
 **Submit** publishes the Environment entry when it differs, then the unit tree, and
 records the commit and submit time. No object is created in Argo CD.
@@ -187,8 +190,8 @@ on a cluster are not removed by the Console; the platform team removes them
   any Git host Argo CD can clone.
 - The index repository is shared: the platform team protects it like any
   GitOps repository and keeps hand edits out of `applications/`.
-- The Console keeps readiness, failure reporting and guarded cleanup, at the
-  cost of a read-only account to Argo CD and the existing target-cluster
+- The Console keeps readiness, failure reporting and guarded cleanup, reading
+  Argo CD through an existing infrastructure account and using the target-cluster
   accounts.
 - Deploy latency includes Argo CD's Git polling unless a webhook is configured.
 - The Console does not control Argo CD's version, projects or credentials.

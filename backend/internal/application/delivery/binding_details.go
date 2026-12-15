@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	domain "orchestrator/internal/domain/delivery"
+	port "orchestrator/internal/ports/delivery"
 	"orchestrator/internal/ports/persistence"
 )
 
@@ -65,4 +66,30 @@ func (s *Bindings) Details(ctx context.Context, orgKey, id string, version int64
 		}
 	}
 	return out, nil
+}
+
+// SetupSample renders the platform-team sample of a binding version whose
+// provider offers one (UC-19 CFG-03); other providers answer not found.
+func (s *Bindings) SetupSample(ctx context.Context, orgKey, id string, version int64) (string, error) {
+	org, err := s.store.GetOrganization(ctx, orgKey)
+	if err != nil {
+		return "", err
+	}
+	b, err := s.store.GetDeliveryBinding(ctx, org.ID, id, version)
+	if err != nil {
+		return "", err
+	}
+	provider, err := s.registry.Resolve(b.ProviderKind)
+	if err != nil {
+		return "", persistence.ErrNotFound
+	}
+	sampler, ok := provider.(port.SetupSample)
+	if !ok {
+		return "", persistence.ErrNotFound
+	}
+	sample, err := sampler.SetupSample(b)
+	if err != nil {
+		return "", domain.ErrUnsupported
+	}
+	return sample, nil
 }

@@ -429,21 +429,21 @@ async function deploy() {
 async function verifyDeploy(dev) {
   dev ??= await asDeveloper();
   await namespaceAccess(dev);
-  // Bundles: one app and one migrate unit for the Environment.
+  // Bundles: one app unit for the Environment; migrations run as an init
+  // container (ADR-045 §5), so no migrate unit and no Job.
   const { repos, bundles } = fleetBundles();
   assert.equal(repos.length, 1);
   const paths = repos[0].spec.paths.slice().sort();
-  assert.deepEqual(paths.map((p) => p.split('/').slice(-1)[0]), ['app', 'migrate']);
+  assert.deepEqual(paths.map((p) => p.split('/').slice(-1)[0]), ['app']);
   pass(`Fleet GitRepo ${repos[0].metadata.name} watches ${paths.join(', ')}; ${bundles.length} bundles`);
-  // Migration Job completed before the app revision created the backend.
-  const jobs = items('jobs').filter((j) => j.metadata.name.startsWith('backend-migrate-'));
-  assert.equal(jobs.length, 1, 'one migration Job');
-  const job = jobs[0];
-  assert(job.status.conditions?.some((c) => c.type === 'Complete' && c.status === 'True'), 'Job Complete');
+  assert.equal(items('jobs').filter((j) => j.metadata.name.startsWith('backend-migrate-')).length, 0, 'no migration Job');
   const backend = kjson('-n', ns(), 'get', 'deployment', 'backend');
-  assert(new Date(job.status.completionTime) <= new Date(backend.metadata.creationTimestamp), 'Job completed before the app revision');
-  state.job = { name: job.metadata.name, uid: job.metadata.uid };
-  pass(`Job ${job.metadata.name} Complete at ${job.status.completionTime}, backend created ${backend.metadata.creationTimestamp}`);
+  const init = (backend.spec.template.spec.initContainers ?? []).find((c) => c.name === 'migrate');
+  assert(init, 'backend has the migrate init container');
+  const pods = items('pods').filter((p) => p.metadata.labels?.['app.kubernetes.io/name'] === 'backend' || p.metadata.name.startsWith('backend-'));
+  const migrated = pods.filter((p) => (p.status.initContainerStatuses ?? []).some((c) => c.name === 'migrate' && c.state?.terminated?.exitCode === 0));
+  assert(migrated.length > 0, 'a backend Pod ran the migrate init container to completion');
+  pass(`backend runs migrations in init container migrate (${init.image}); ${migrated.length} Pod(s) migrated before the app started`);
   // Secrets: one version per workload with UC-12 or resource secrets.
   const snap = snapshot();
   state.snapshots = { deploy: snap };
@@ -647,14 +647,14 @@ async function verifyRollback(dev) {
 async function resync() {
   const { repos } = fleetBundles();
   const repo = repos[0];
-  const jobsBefore = items('jobs').filter((j) => j.metadata.name.startsWith('backend-migrate-')).map((j) => j.metadata.uid).sort();
+  const podsBefore = items('pods').filter((p) => p.metadata.name.startsWith('backend-')).map((p) => p.metadata.uid).sort();
   const generation = (repo.spec.forceSyncGeneration ?? 0) + 1;
   kubectl('-n', 'fleet-local', 'patch', 'gitrepos.fleet.cattle.io', repo.metadata.name, '--type=merge', '-p', JSON.stringify({ spec: { forceSyncGeneration: generation } }));
   step(`forced Fleet resync of ${repo.metadata.name} (generation ${generation}); waiting 90 s`);
   await new Promise((r) => setTimeout(r, 90_000));
-  const jobsAfter = items('jobs').filter((j) => j.metadata.name.startsWith('backend-migrate-')).map((j) => j.metadata.uid).sort();
-  assert.deepEqual(jobsAfter, jobsBefore, 'no migration Job re-run');
-  pass(`Forced Fleet resync re-ran no migration Job (${jobsAfter.length} Job UIDs unchanged)`);
+  const podsAfter = items('pods').filter((p) => p.metadata.name.startsWith('backend-')).map((p) => p.metadata.uid).sort();
+  assert.deepEqual(podsAfter, podsBefore, 'no backend Pod (and so no migration) re-run');
+  pass(`Forced Fleet resync restarted no backend Pod (${podsAfter.length} Pod UIDs unchanged), so no migration re-ran`);
 }
 
 // Settles an interrupted Environment operation through Settings (explicit

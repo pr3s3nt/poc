@@ -8,7 +8,7 @@
     "setup:account": "node setup/register-internal-account/run.mjs",
     "setup:secret-store": "node setup/register-secret-store/run.mjs",
     "acceptance-app": "node scenarios/acceptance-app/run.mjs",
-    "argocd-platform": "node scenarios/argocd-platform/run.mjs"
+    "argocd-gitops": "node scenarios/argocd-gitops/run.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

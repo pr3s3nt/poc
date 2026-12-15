@@ -40,7 +40,8 @@ platform Git settings.
   health, a Deployment with old Pods counted as ready (shared with Fleet),
   shared hub objects left after withdrawal, a private Git CA rejected without a
   reason, and Fleet discovery running for Argo CD in the CD form.
-- [Browser scenario](../../e2e/scenarios/argocd-platform/README.md) through the
+- Browser scenario `e2e/scenarios/argocd-platform` (replaced by
+  `argocd-gitops` in issue #118) through the
   feature Tailscale URL: `inspect` passed; `promote` clicked **Đưa lên
   Production** and **Triển khai lên Production**, Production moved to the Staging
   image at a new commit with the same Application, Staging unchanged.

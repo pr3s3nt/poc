@@ -9,12 +9,17 @@ const messages: Record<string, string> = {
   ROLLOUT_DEGRADED: 'deployments.rolloutFailure.degraded',
   ROLLOUT_NOT_READY: 'deployments.rolloutFailure.notReady',
 };
+// Failures decided before delivery: no workload logs exist to open.
+const plain: Record<string, string> = {
+  JOB_UNSUPPORTED: 'deployments.failure.jobUnsupported',
+};
 
 export function isRolloutFailure(code?: string): boolean {
-  return code !== undefined && code in messages;
+  return code !== undefined && (code in messages || code in plain);
 }
 
 export function RolloutFailure({ code, applicationId, environment, workloadId }: { code?: string; applicationId: string; environment: EnvironmentKey; workloadId: string }) {
   if (!code || !isRolloutFailure(code)) return null;
+  if (code in plain) return <>{t(plain[code]!)}</>;
   return <>{t(messages[code]!)}{' '}<a href="#" onClick={(event) => { event.preventDefault(); navigate({ name: 'observability', applicationId, environment, tab: 'logs', query: { workload: workloadId } }); }}>{t('deployments.rolloutFailure.viewLogs')}</a></>;
 }

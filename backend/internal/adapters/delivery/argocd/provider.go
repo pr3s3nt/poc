@@ -2,62 +2,100 @@ package argocd
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"path"
 	"strings"
 	"time"
 
 	"orchestrator/internal/adapters/delivery/artifact"
 	k8s "orchestrator/internal/adapters/kubernetes"
-	"orchestrator/internal/application/clustersetup"
 	domain "orchestrator/internal/domain/delivery"
 	port "orchestrator/internal/ports/delivery"
 	"orchestrator/internal/ports/execution"
 	gitport "orchestrator/internal/ports/gitpublication"
-	"orchestrator/internal/ports/persistence"
 )
 
 const (
-	applicationAPI = "argoproj.io/v1alpha1"
-	argoNamespace  = clustersetup.ArgoNamespace
-	layout         = "argocd"
-	secretType     = "argocd.argoproj.io/secret-type"
+	applicationResource = "applications.argoproj.io"
+	layout              = "argocd-gitops"
+	// indexRoot holds one directory per Environment with its
+	// application.json in the index repository (ADR-045 §2); a publication
+	// replaces one directory.
+	indexRoot = "applications"
+	indexFile = "application.json"
+	// indexAttempts bounds retries of an index write rejected because another
+	// Environment pushed first.
+	indexAttempts = 5
+	// clockSkew tolerates clock differences between the Console and Argo CD
+	// when deciding whether a failed sync started after this submission.
+	clockSkew = 30 * time.Second
 )
 
-// Hub is the cluster-setup view the provider needs: the READY hub and spokes,
-// and object access on the hub through the hub account's Connection.
-type Hub interface {
-	ReadyHub(ctx context.Context, org string) (persistence.ArgoHub, bool)
-	ReadySpoke(ctx context.Context, org, key string) (persistence.ArgoSpoke, bool)
+// Reader reads Argo CD Applications through the binding's read-only account.
+type Reader interface {
+	GetApplication(ctx context.Context, account execution.Target, namespace, name string) (map[string]any, bool, error)
+	ListApplications(ctx context.Context, account execution.Target, namespace string) ([]map[string]any, error)
 }
 
-// HubCluster is the cluster-setup Kubernetes port (server-side apply,
-// UID-preconditioned delete).
-type HubCluster interface {
-	Apply(ctx context.Context, t clustersetup.Target, objects []map[string]any, force bool) ([]persistence.ClusterObject, error)
-	Get(ctx context.Context, t clustersetup.Target, apiVersion, kind, namespace, name string) (map[string]any, bool, error)
-	Delete(ctx context.Context, t clustersetup.Target, o persistence.ClusterObject) error
-	List(ctx context.Context, t clustersetup.Target, apiVersion, kind, namespace string) ([]map[string]any, error)
+// KubectlReader is the production Reader.
+type KubectlReader struct {
+	KubectlPath string
+	Credentials execution.KubeconfigSource
+}
+
+func (k KubectlReader) GetApplication(ctx context.Context, t execution.Target, namespace, name string) (map[string]any, bool, error) {
+	cli, close, err := k8s.OpenCLI(ctx, k.KubectlPath, k.Credentials, t)
+	if err != nil {
+		return nil, false, err
+	}
+	defer close()
+	return cli.Get(ctx, namespace, applicationResource, name)
+}
+
+func (k KubectlReader) ListApplications(ctx context.Context, t execution.Target, namespace string) ([]map[string]any, error) {
+	cli, close, err := k8s.OpenCLI(ctx, k.KubectlPath, k.Credentials, t)
+	if err != nil {
+		return nil, err
+	}
+	defer close()
+	out, err := cli.Run(ctx, nil, "get", applicationResource, "-n", namespace, "-o", "json")
+	if err != nil {
+		return nil, err
+	}
+	var list struct {
+		Items []map[string]any `json:"items"`
+	}
+	if json.Unmarshal(out, &list) != nil {
+		return nil, ErrController
+	}
+	return list.Items, nil
 }
 
 type PublisherResolver interface {
 	ResolvePublisher(context.Context, port.BindingVersion) (gitport.Publisher, error)
 }
 
-// Spoke reads and removes delivered objects on the target cluster.
-type Spoke interface {
+// Repository is the optional Git view the provider needs for withdrawal.
+type Repository interface {
+	ListFiles(ctx context.Context, branch, dir string) ([]string, error)
+	IsAncestor(ctx context.Context, branch, ancestor, commit string) (bool, error)
+}
+
+// Cluster reads and removes delivered objects on the target cluster through
+// the target's infrastructure account.
+type Cluster interface {
 	Inspect(ctx context.Context, target execution.Target, refs []execution.ObjectRef) (map[string]map[string]any, error)
 	Remove(ctx context.Context, target execution.Target, ref execution.ObjectRef, uid string) error
 }
 
-// KubectlSpoke is the production Spoke through the target's Connection.
-type KubectlSpoke struct {
+// KubectlCluster is the production Cluster.
+type KubectlCluster struct {
 	KubectlPath string
 	Credentials execution.KubeconfigSource
 }
 
-func (k KubectlSpoke) Inspect(ctx context.Context, t execution.Target, refs []execution.ObjectRef) (map[string]map[string]any, error) {
+func (k KubectlCluster) Inspect(ctx context.Context, t execution.Target, refs []execution.ObjectRef) (map[string]map[string]any, error) {
 	cli, close, err := k8s.OpenCLI(ctx, k.KubectlPath, k.Credentials, t)
 	if err != nil {
 		return nil, err
@@ -66,7 +104,7 @@ func (k KubectlSpoke) Inspect(ctx context.Context, t execution.Target, refs []ex
 	return k8s.InspectDeliveryObjects(ctx, cli, t, refs)
 }
 
-func (k KubectlSpoke) Remove(ctx context.Context, t execution.Target, ref execution.ObjectRef, uid string) error {
+func (k KubectlCluster) Remove(ctx context.Context, t execution.Target, ref execution.ObjectRef, uid string) error {
 	cli, close, err := k8s.OpenCLI(ctx, k.KubectlPath, k.Credentials, t)
 	if err != nil {
 		return err
@@ -80,55 +118,44 @@ type ManagementTargets interface {
 }
 
 type Provider struct {
-	Hub        Hub
-	Cluster    HubCluster
+	Reader     Reader
+	Cluster    Cluster
 	Publishers PublisherResolver
 	Management ManagementTargets
-	// OrganizationKey maps a binding's Organization ID to its key.
-	OrganizationKey func(context.Context, string) (string, error)
-	// ReaderCredentials returns {"Username","Password"} JSON for the repository.
-	ReaderCredentials func(context.Context, port.BindingVersion) ([]byte, error)
-	Spoke             Spoke
-	Guard             func(context.Context, port.Intent) error
-	RecoveryGuard     func(context.Context, port.Intent) error
+	Guard      func(context.Context, port.Intent) error
+	// WithdrawTimeout bounds the wait for Argo CD to stop managing a
+	// withdrawn unit; PollInterval paces it.
+	WithdrawTimeout, PollInterval time.Duration
+	Now                           func() time.Time
 }
 
 func Capabilities() domain.Capabilities {
-	return domain.Capabilities{ContractVersion: "v1", ExactRevision: true, DriftDetection: true, SelfHeal: true, PhasedDelivery: true, RetainOnWithdraw: true, GuardedPrune: true}
+	return domain.Capabilities{ContractVersion: "v1", ExactRevision: true, DriftDetection: true, PhasedDelivery: true, RetainOnWithdraw: true, GuardedPrune: true}
 }
 
 func (p *Provider) Describe(context.Context, port.BindingVersion) (domain.Capabilities, error) {
 	return Capabilities(), nil
 }
 
-// hub resolves the Organization's READY hub and checks that the binding's
-// management account is that hub.
-func (p *Provider) hub(ctx context.Context, org string, b port.BindingVersion) (clustersetup.Target, error) {
-	if p.Hub == nil || p.Management == nil {
-		return clustersetup.Target{}, ErrHub
+func (p *Provider) now() time.Time {
+	if p.Now != nil {
+		return p.Now().UTC()
 	}
-	h, ok := p.Hub.ReadyHub(ctx, org)
-	if !ok {
-		return clustersetup.Target{}, ErrHub
-	}
-	mt, err := p.Management.ResolveManagementTarget(ctx, b)
-	if err != nil || mt.Connection != h.ConnectionKey {
-		return clustersetup.Target{}, ErrHub
-	}
-	return clustersetup.Target{Organization: org, Connection: h.ConnectionKey}, nil
+	return time.Now().UTC()
 }
 
+func (p *Provider) account(ctx context.Context, b port.BindingVersion) (execution.Target, error) {
+	if p.Management == nil {
+		return execution.Target{}, ErrController
+	}
+	return p.Management.ResolveManagementTarget(ctx, b)
+}
+
+// Verify lists Applications with the read-only account (UC-19 CFG-02).
 func (p *Provider) Verify(ctx context.Context, b port.BindingVersion) (port.Verification, error) {
-	now := time.Now().UTC()
-	if p.OrganizationKey == nil || p.Publishers == nil {
+	now := p.now()
+	if p.Reader == nil || p.Publishers == nil {
 		return port.Verification{ReasonCode: "VERIFICATION_FAILED", CheckedAt: now}, ErrController
-	}
-	org, err := p.OrganizationKey(ctx, b.OrganizationID)
-	if err != nil {
-		return port.Verification{ReasonCode: "VERIFICATION_FAILED", CheckedAt: now}, err
-	}
-	if _, err := p.hub(ctx, org, b); err != nil {
-		return port.Verification{ReasonCode: "HUB_NOT_READY", CheckedAt: now}, nil
 	}
 	cfg, err := ParseConfig(b.Config)
 	if errors.Is(err, ErrGitCA) {
@@ -137,12 +164,20 @@ func (p *Provider) Verify(ctx context.Context, b port.BindingVersion) (port.Veri
 	if err != nil {
 		return port.Verification{ReasonCode: "VERIFICATION_FAILED", CheckedAt: now}, err
 	}
-	// Per-application repositories are created at first deploy; a fixed
-	// repository must be readable with the writer credential now.
-	if !cfg.Policy.Enabled {
-		if _, err := p.Publishers.ResolvePublisher(ctx, b); err != nil {
-			return port.Verification{ReasonCode: "GIT_ACCESS_FAILED", CheckedAt: now}, nil
-		}
+	account, err := p.account(ctx, b)
+	if err != nil {
+		return port.Verification{ReasonCode: "ARGOCD_READ_FAILED", CheckedAt: now}, nil
+	}
+	if _, err := p.Reader.ListApplications(ctx, account, cfg.Namespace); err != nil {
+		return port.Verification{ReasonCode: "ARGOCD_READ_FAILED", CheckedAt: now}, nil
+	}
+	// Per-application repositories are created at first deploy; the index
+	// repository must exist and be reachable with the Git Connection now.
+	if cfg.IndexURL == "" {
+		return port.Verification{ReasonCode: "ARGOCD_INDEX_UNAVAILABLE", CheckedAt: now}, nil
+	}
+	if _, err := p.indexPublisher(ctx, b, cfg); err != nil {
+		return port.Verification{ReasonCode: "ARGOCD_INDEX_UNAVAILABLE", CheckedAt: now}, nil
 	}
 	return port.Verification{Ready: true, Capabilities: Capabilities(), CheckedAt: now}, nil
 }
@@ -169,77 +204,66 @@ func decode(raw []byte, i port.Intent) (Package, error) {
 	return pkg, nil
 }
 
-func ownerLabels(i port.Intent, unit string) map[string]any {
-	return map[string]any{"orchestrator.io/organization-id": i.Revision.Scope.OrganizationID, "orchestrator.io/environment-id": i.Revision.Scope.EnvironmentID, "orchestrator.io/delivery-unit": unit}
-}
-
-func owns(obj map[string]any, i port.Intent, unit string) bool {
-	md, _ := obj["metadata"].(map[string]any)
-	labels, _ := md["labels"].(map[string]any)
-	for k, v := range ownerLabels(i, unit) {
-		if labels[k] != v {
-			return false
-		}
-	}
-	return true
-}
-
-func projectName(i port.Intent) string {
-	return "orch-env-" + hash(i.Revision.Scope.EnvironmentID)[:20]
-}
-func repoSecretName(org, url string) string {
-	return "orch-repo-" + hash(org, url)[:20]
-}
-
-// hubObjects are the repository Secret, the AppProject of the Environment and
-// the unit Application pinned to the published commit. The Application has
-// no resources finalizer: withdrawal retains objects for guarded cleanup.
-func (p *Provider) hubObjects(ctx context.Context, i port.Intent, pkg Package, cfg Config, commit, server string) ([]map[string]any, error) {
-	if p.ReaderCredentials == nil {
+// environmentDocument is the index entry of one Environment, the
+// ApplicationSet input (contract "Environment entry").
+func environmentDocument(cfg Config, cluster, namespace string) ([]byte, error) {
+	raw, err := json.Marshal(map[string]string{"application": ApplicationName(cfg), "cluster": cluster, "directory": cfg.Root, "namespace": namespace, "repoURL": cfg.RepositoryURL, "revision": cfg.Branch})
+	if err != nil {
 		return nil, ErrConfig
 	}
-	raw, err := p.ReaderCredentials(ctx, i.Binding)
-	if err != nil {
-		return nil, ErrController
-	}
-	var cred struct{ Username, Password string }
-	if json.Unmarshal(raw, &cred) != nil || cred.Username == "" || cred.Password == "" || strings.ContainsAny(cred.Username+cred.Password, "\x00\r\n") {
-		return nil, ErrController
-	}
-	enc := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
-	secret := map[string]any{"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
-		"metadata": map[string]any{"name": repoSecretName(i.Revision.Scope.OrganizationID, cfg.RepositoryURL), "namespace": argoNamespace,
-			"labels": map[string]any{secretType: "repository", "orchestrator.io/organization-id": i.Revision.Scope.OrganizationID, "orchestrator.io/delivery-binding": i.Binding.ID}},
-		"data": map[string]any{"type": enc("git"), "url": enc(cfg.RepositoryURL), "username": enc(cred.Username), "password": enc(cred.Password)}}
-	project := map[string]any{"apiVersion": applicationAPI, "kind": "AppProject",
-		"metadata": map[string]any{"name": projectName(i), "namespace": argoNamespace,
-			"labels": map[string]any{"orchestrator.io/organization-id": i.Revision.Scope.OrganizationID, "orchestrator.io/environment-id": i.Revision.Scope.EnvironmentID}},
-		"spec": map[string]any{"description": "Orchestrator Environment", "sourceRepos": []any{cfg.RepositoryURL},
-			"destinations":               []any{map[string]any{"server": server, "namespace": i.Target.Namespace}},
-			"clusterResourceWhitelist":   []any{},
-			"namespaceResourceWhitelist": []any{map[string]any{"group": "*", "kind": "*"}}}}
-	automated := map[string]any{"prune": false, "selfHeal": i.Revision.Selection.SelfHeal}
-	app := map[string]any{"apiVersion": applicationAPI, "kind": "Application",
-		"metadata": map[string]any{"name": pkg.UnitName, "namespace": argoNamespace, "labels": ownerLabels(i, pkg.UnitName),
-			"annotations": map[string]any{RevisionAnnotation: i.Revision.ID}},
-		"spec": map[string]any{"project": projectName(i),
-			"source":      map[string]any{"repoURL": cfg.RepositoryURL, "targetRevision": commit, "path": pkg.Publication.Path},
-			"destination": map[string]any{"server": server, "namespace": i.Target.Namespace},
-			"syncPolicy": map[string]any{"automated": automated, "syncOptions": []any{"CreateNamespace=false", "ServerSideApply=true"},
-				"retry": map[string]any{"limit": int64(5), "backoff": map[string]any{"duration": "10s", "factor": int64(2), "maxDuration": "3m"}}}}}
-	return []map[string]any{secret, project, app}, nil
+	return append(raw, '\n'), nil
 }
 
-func (p *Provider) spokeServer(ctx context.Context, i port.Intent) (string, error) {
-	sp, ok := p.Hub.ReadySpoke(ctx, i.OrganizationKey, i.Target.Connection)
-	if !ok || i.Target.Connection == "" {
-		return "", ErrSpoke
+// indexPublisher writes the index repository with the binding's Git
+// Connection.
+func (p *Provider) indexPublisher(ctx context.Context, b port.BindingVersion, cfg Config) (gitport.Publisher, error) {
+	if cfg.IndexURL == "" {
+		return nil, ErrConfig
 	}
-	return clustersetup.SpokeServer(sp), nil
+	index := b.Clone()
+	index.Config["repositoryURL"], index.Config["branch"] = cfg.IndexURL, IndexBranch
+	return p.Publishers.ResolvePublisher(ctx, index)
 }
 
+// indexIntent publishes (files) or deletes (nil) the Environment's entry.
+func indexIntent(id string, cfg Config, files map[string][]byte) gitport.Intent {
+	i := gitport.Intent{ID: id, DestinationKey: hash(cfg.IndexURL, IndexBranch), Branch: IndexBranch, Path: path.Join(indexRoot, ApplicationName(cfg)), Files: files, TreeDigest: gitport.Digest(files)}
+	if len(files) == 0 {
+		i.Files, i.TreeDigest, i.Delete = map[string][]byte{}, gitport.Digest(nil), true
+	}
+	return i
+}
+
+// publishIndex retries a push rejected because another Environment wrote the
+// index first; each Environment owns its directory, so a retry on the new
+// head is safe and idempotent.
+func publishIndex(ctx context.Context, publisher gitport.Publisher, intent gitport.Intent, guard gitport.Guard) error {
+	var err error
+	for attempt := 0; attempt < indexAttempts; attempt++ {
+		if _, err = publisher.Publish(ctx, intent, guard); !errors.Is(err, gitport.ErrConflict) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Duration(attempt+1) * 200 * time.Millisecond):
+		}
+	}
+	return err
+}
+
+func publication(id string, cfg Config, dir string, files map[string][]byte) gitport.Intent {
+	i := gitport.Intent{ID: id, DestinationKey: hash(cfg.RepositoryURL, cfg.Branch), Branch: cfg.Branch, Path: dir, Files: files, TreeDigest: gitport.Digest(files)}
+	if len(files) == 0 {
+		i.Files, i.TreeDigest, i.Delete = map[string][]byte{}, gitport.Digest(nil), true
+	}
+	return i
+}
+
+// Submit publishes the Environment entry into the index repository when it
+// differs, then the unit tree. Nothing is written to Argo CD (ADR-045 §4).
 func (p *Provider) Submit(ctx context.Context, i port.Intent, prepared port.Prepared) (port.Receipt, error) {
-	if p.Guard == nil || p.Publishers == nil || p.Cluster == nil {
+	if p.Guard == nil || p.Publishers == nil {
 		return port.Receipt{}, ErrController
 	}
 	pkg, err := decode(prepared.Payload, i)
@@ -253,304 +277,306 @@ func (p *Provider) Submit(ctx context.Context, i port.Intent, prepared port.Prep
 	if err != nil {
 		return port.Receipt{}, err
 	}
-	hub, err := p.hub(ctx, i.OrganizationKey, i.Binding)
+	cluster, ok := cfg.Clusters[i.Target.Connection]
+	if !ok {
+		return port.Receipt{}, ErrClusterUnmapped
+	}
+	doc, err := environmentDocument(cfg, cluster, i.Target.Namespace)
 	if err != nil {
 		return port.Receipt{}, err
 	}
-	server, err := p.spokeServer(ctx, i)
+	index, err := p.indexPublisher(ctx, i.Binding, cfg)
 	if err != nil {
 		return port.Receipt{}, err
-	}
-	// A live Application of this unit must be ours before anything changes.
-	if cur, found, err := p.Cluster.Get(ctx, hub, applicationAPI, "Application", argoNamespace, pkg.UnitName); err != nil {
-		return port.Receipt{}, err
-	} else if found && !owns(cur, i, pkg.UnitName) {
-		return port.Receipt{}, ErrOwnership
 	}
 	publisher, err := p.Publishers.ResolvePublisher(ctx, i.Binding)
 	if err != nil {
 		return port.Receipt{}, err
 	}
-	git, err := publisher.Publish(ctx, pkg.Publication, func(ctx context.Context) error { return p.Guard(ctx, i) })
+	guard := func(ctx context.Context) error { return p.Guard(ctx, i) }
+	submitted := p.now()
+	if err := publishIndex(ctx, index, indexIntent(i.ID+"/index", cfg, map[string][]byte{indexFile: doc}), guard); err != nil {
+		return port.Receipt{}, err
+	}
+	git, err := publisher.Publish(ctx, pkg.Publication, guard)
 	if err != nil {
 		return port.Receipt{}, err
 	}
 	if git.IntentID != i.ID || git.TreeDigest != pkg.Publication.TreeDigest || git.Commit == "" {
 		return port.Receipt{}, ErrOwnership
 	}
-	objects, err := p.hubObjects(ctx, i, pkg, cfg, git.Commit, server)
-	if err != nil {
-		return port.Receipt{}, err
-	}
-	if err := p.Guard(ctx, i); err != nil {
-		return port.Receipt{}, err
-	}
-	applied, err := p.Cluster.Apply(ctx, hub, objects, false)
-	if err != nil {
-		return port.Receipt{}, err
-	}
-	uid := ""
-	for _, o := range applied {
-		if o.Kind == "Application" {
-			uid = o.UID
-		}
-	}
-	if uid == "" {
-		return port.Receipt{}, ErrController
-	}
 	inventory, _ := json.Marshal(pkg.Objects)
-	return port.Receipt{IntentID: i.ID, RevisionID: i.Revision.ID, PayloadDigest: i.Revision.PayloadDigest, Handle: map[string]string{
-		"layout": layout, "application": pkg.UnitName, "applicationUID": uid, "commit": git.Commit, "path": pkg.Publication.Path,
-		"server": server, "inventory": string(inventory)}}, nil
+	return port.Receipt{IntentID: i.ID, RevisionID: i.Revision.ID, PayloadDigest: i.Revision.PayloadDigest, ObservedAt: submitted, Handle: map[string]string{
+		"layout": layout, "application": ApplicationName(cfg), "commit": git.Commit, "path": pkg.Publication.Path,
+		"submittedAt": submitted.Format(time.RFC3339), "inventory": string(inventory)}}, nil
 }
 
 func unknown(i port.Intent) domain.Observation {
 	return domain.Observation{Scope: i.Revision.Scope, IntendedRevision: i.Revision.ID, Sync: domain.SyncUnknown, Health: domain.HealthUnknown, Drift: domain.DriftUnknown, ObservedAt: time.Now().UTC()}
 }
 
-// application reads the receipted Application and proves its identity.
-func (p *Provider) application(ctx context.Context, i port.Intent, r port.Receipt) (map[string]any, bool, clustersetup.Target, error) {
-	if r.Handle["layout"] != layout || r.Handle["application"] == "" {
-		return nil, false, clustersetup.Target{}, ErrOwnership
-	}
-	hub, err := p.hub(ctx, i.OrganizationKey, i.Binding)
-	if err != nil {
-		return nil, false, hub, err
-	}
-	app, found, err := p.Cluster.Get(ctx, hub, applicationAPI, "Application", argoNamespace, r.Handle["application"])
-	if err != nil || !found {
-		return nil, found, hub, err
-	}
-	md, _ := app["metadata"].(map[string]any)
-	if md["uid"] != r.Handle["applicationUID"] || !owns(app, i, r.Handle["application"]) {
-		return nil, true, hub, ErrOwnership
-	}
-	return app, true, hub, nil
+func pending(out domain.Observation, reason string) domain.Observation {
+	out.Sync, out.Health, out.ReasonCode = domain.Pending, domain.Progressing, reason
+	return out
 }
 
-// healthRank orders Argo CD health from best to worst.
-var healthRank = map[string]int{"Healthy": 0, "Suspended": 1, "Progressing": 2, "Missing": 3, "Unknown": 3, "Degraded": 4}
+// application reads the Environment's Application and proves it delivers this
+// repository directory into the target namespace.
+func (p *Provider) application(ctx context.Context, i port.Intent, r port.Receipt) (map[string]any, bool, error) {
+	if p.Reader == nil || r.Handle["layout"] != layout || r.Handle["application"] == "" {
+		return nil, false, ErrOwnership
+	}
+	cfg, err := ParseConfig(i.Binding.Config)
+	if err != nil {
+		return nil, false, err
+	}
+	if r.Handle["application"] != ApplicationName(cfg) {
+		return nil, false, ErrOwnership
+	}
+	account, err := p.account(ctx, i.Binding)
+	if err != nil {
+		return nil, false, err
+	}
+	app, found, err := p.Reader.GetApplication(ctx, account, cfg.Namespace, r.Handle["application"])
+	if err != nil || !found {
+		return nil, found, err
+	}
+	spec, _ := app["spec"].(map[string]any)
+	source, _ := spec["source"].(map[string]any)
+	dest, _ := spec["destination"].(map[string]any)
+	repoURL, _ := source["repoURL"].(string)
+	if !sameRepository(repoURL, cfg.RepositoryURL) || asString(source["targetRevision"]) != cfg.Branch || strings.Trim(asString(source["path"]), "/") != cfg.Root || dest["namespace"] != i.Target.Namespace {
+		return nil, true, ErrOwnership
+	}
+	return app, true, nil
+}
 
-// Observe is read-only. Sync and health are computed from the Application's
-// resources at the pinned commit, ignoring objects Argo CD would prune: the
-// platform removes those itself after the new revision is ready (guarded
-// prune), so they must not hold readiness.
+func asString(v any) string { s, _ := v.(string); return s }
+
+// failure reports a sync failure or Application error that happened after
+// this submission, with Argo CD's message.
+func failure(app map[string]any, since time.Time) (string, bool) {
+	status, _ := app["status"].(map[string]any)
+	op, _ := status["operationState"].(map[string]any)
+	if phase := asString(op["phase"]); phase == "Failed" || phase == "Error" {
+		started, err := time.Parse(time.RFC3339, asString(op["startedAt"]))
+		if err == nil && !started.Before(since.Add(-clockSkew)) {
+			return asString(op["message"]), true
+		}
+	}
+	conditions, _ := status["conditions"].([]any)
+	for _, raw := range conditions {
+		c, _ := raw.(map[string]any)
+		if t := asString(c["type"]); strings.HasSuffix(t, "Error") {
+			return asString(c["message"]), true
+		}
+	}
+	return "", false
+}
+
+func reasonCode(message string) string {
+	lower := strings.ToLower(message)
+	if strings.Contains(lower, "forbidden") || strings.Contains(lower, "is not permitted") {
+		return "ARGOCD_FORBIDDEN"
+	}
+	return "ARGOCD_SYNC_FAILED"
+}
+
+// resourceState indexes the Application resources by kind/name in the
+// target namespace.
+func resourceState(app map[string]any, namespace string) map[string]map[string]any {
+	status, _ := app["status"].(map[string]any)
+	resources, _ := status["resources"].([]any)
+	out := map[string]map[string]any{}
+	for _, raw := range resources {
+		res, _ := raw.(map[string]any)
+		if ns := asString(res["namespace"]); ns != "" && ns != namespace {
+			continue
+		}
+		out[asString(res["kind"])+"/"+asString(res["name"])] = res
+	}
+	return out
+}
+
+// Observe is read-only (UC-19 DEL-04): the Application must be present and
+// without a failure after this submission, and every unit object must be live
+// on the target cluster with this revision and a finished rollout.
 func (p *Provider) Observe(ctx context.Context, i port.Intent, r port.Receipt) (domain.Observation, error) {
 	out := unknown(i)
-	if p.Cluster == nil || r.RevisionID != i.Revision.ID || r.PayloadDigest != i.Revision.PayloadDigest {
+	if r.RevisionID != i.Revision.ID || r.PayloadDigest != i.Revision.PayloadDigest {
 		return out, ErrOwnership
 	}
-	app, found, _, err := p.application(ctx, i, r)
+	app, found, err := p.application(ctx, i, r)
 	if err != nil {
 		return out, err
 	}
 	if !found {
-		return out, ErrController
+		return pending(out, "ARGOCD_APPLICATION_MISSING"), nil
 	}
-	spec, _ := app["spec"].(map[string]any)
-	source, _ := spec["source"].(map[string]any)
-	if source["targetRevision"] != r.Handle["commit"] || source["path"] != r.Handle["path"] {
+	since, err := time.Parse(time.RFC3339, r.Handle["submittedAt"])
+	if err != nil {
 		return out, ErrOwnership
-	}
-	status, _ := app["status"].(map[string]any)
-	syncStatus, _ := status["sync"].(map[string]any)
-	op, _ := status["operationState"].(map[string]any)
-	opResult, _ := op["syncResult"].(map[string]any)
-	phase, _ := op["phase"].(string)
-	if syncStatus["revision"] != r.Handle["commit"] || opResult["revision"] != r.Handle["commit"] {
-		out.Sync, out.Health = domain.Pending, domain.Progressing
-		return out, nil
-	}
-	switch phase {
-	case "Running", "Terminating", "":
-		out.Sync, out.Health = domain.Pending, domain.Progressing
-		return out, nil
-	case "Failed", "Error":
-		message, _ := op["message"].(string)
-		out.Sync, out.Health = domain.OutOfSync, domain.Degraded
-		out.ReasonCode = applyReasonCode(message)
-		return out, nil
-	}
-	worst, drift := "Healthy", false
-	resources, _ := status["resources"].([]any)
-	health := map[string]string{}
-	for _, raw := range resources {
-		res, _ := raw.(map[string]any)
-		if prune, _ := res["requiresPruning"].(bool); prune {
-			continue
-		}
-		if res["status"] == "OutOfSync" {
-			drift = true
-		}
-		h, _ := res["health"].(map[string]any)
-		if hs, _ := h["status"].(string); hs != "" {
-			kind, _ := res["kind"].(string)
-			name, _ := res["name"].(string)
-			health[kind+"/"+name] = hs
-			if healthRank[hs] > healthRank[worst] {
-				worst = hs
-			}
-		}
 	}
 	var refs []execution.ObjectRef
 	if json.Unmarshal([]byte(r.Handle["inventory"]), &refs) != nil || len(refs) == 0 {
 		return out, ErrOwnership
 	}
-	if p.Spoke == nil {
+	if p.Cluster == nil {
 		return out, ErrController
 	}
-	live, err := p.Spoke.Inspect(ctx, i.Target, refs)
+	live, err := p.Cluster.Inspect(ctx, i.Target, refs)
 	if err != nil {
 		return out, err
 	}
-	rank := map[domain.Health]int{domain.Healthy: 0, domain.Progressing: 1, domain.Degraded: 2}
-	liveWorst := domain.Healthy
+	current := true
 	for _, ref := range refs {
 		obj, ok := live[ref.Key()]
-		if !ok {
-			out.Sync, out.Health = domain.Pending, domain.Progressing
-			return out, nil
-		}
 		md, _ := obj["metadata"].(map[string]any)
 		ann, _ := md["annotations"].(map[string]any)
-		uid, _ := md["uid"].(string)
-		if uid == "" || ann[RevisionAnnotation] != i.Revision.ID {
-			out.Sync, out.Health = domain.Pending, domain.Progressing
+		if !ok || asString(md["uid"]) == "" || ann[RevisionAnnotation] != i.Revision.ID {
+			current = false
+			break
+		}
+	}
+	if !current {
+		if message, failed := failure(app, since); failed {
+			out.Sync, out.Health, out.ReasonCode = domain.OutOfSync, domain.Degraded, reasonCode(message)
 			return out, nil
 		}
-		// The live object's own status decides readiness; Argo CD 3 may not
-		// persist per-resource health, and a missing value is not healthy.
-		o := domain.ObjectObservation{APIVersion: ref.APIVersion, Kind: ref.Kind, Name: ref.Name, Namespace: i.Target.Namespace, UID: uid, Health: k8s.ObjectHealth(ref.Kind, obj)}
-		switch health[ref.Kind+"/"+ref.Name] {
-		case "Degraded":
-			o.Health = domain.Degraded
-		case "Progressing", "Missing":
-			if o.Health == domain.Healthy {
-				o.Health = domain.Progressing
+		return pending(out, ""), nil
+	}
+	resources := resourceState(app, i.Target.Namespace)
+	rank := map[domain.Health]int{domain.Healthy: 0, domain.Progressing: 1, domain.Degraded: 2}
+	worst, drift := domain.Healthy, false
+	for _, ref := range refs {
+		obj := live[ref.Key()]
+		md, _ := obj["metadata"].(map[string]any)
+		o := domain.ObjectObservation{APIVersion: ref.APIVersion, Kind: ref.Kind, Name: ref.Name, Namespace: i.Target.Namespace, UID: asString(md["uid"]), Health: k8s.ObjectHealth(ref.Kind, obj)}
+		if res, ok := resources[ref.Kind+"/"+ref.Name]; ok {
+			if prune, _ := res["requiresPruning"].(bool); !prune && res["status"] == "OutOfSync" {
+				drift = true
 			}
 		}
-		if rank[o.Health] > rank[liveWorst] {
-			liveWorst = o.Health
+		if rank[o.Health] > rank[worst] {
+			worst = o.Health
 		}
 		out.Objects = append(out.Objects, o)
 	}
 	out.ObservedRevision, out.PayloadDigest, out.Complete = i.Revision.ID, i.Revision.PayloadDigest, true
-	out.Sync, out.Drift = domain.InSync, domain.NoDrift
+	out.Sync, out.Drift, out.Health = domain.InSync, domain.NoDrift, worst
 	if drift {
 		out.Sync, out.Drift = domain.OutOfSync, domain.Detected
-	}
-	switch worst {
-	case "Healthy", "Suspended":
-		out.Health = domain.Healthy
-	case "Degraded":
-		out.Health = domain.Degraded
-	default:
-		out.Health = domain.Progressing
-	}
-	if rank[liveWorst] > rank[out.Health] {
-		out.Health = liveWorst
 	}
 	out.ObservedAt = time.Now().UTC()
 	return out, nil
 }
 
-func applyReasonCode(message string) string {
-	lower := strings.ToLower(message)
-	switch {
-	case strings.Contains(lower, "forbidden"):
-		return "ARGOCD_FORBIDDEN"
-	case strings.Contains(lower, "authentication") || strings.Contains(lower, "unauthorized"):
-		return "ARGOCD_AUTH"
-	}
-	return "ARGOCD_APPLY_FAILED"
-}
-
-// Withdraw stops Argo CD management of the unit: the Application has no
-// resources finalizer, so deleting it retains every delivered object.
+// Withdraw removes the unit tree from Git, deletes the index entry when no
+// unit of the Environment remains, and waits until Argo CD no longer manages the unit objects
+// (UC-19 RM-01/02). The ApplicationSet keeps prune off, so objects stay.
 func (p *Provider) Withdraw(ctx context.Context, i port.Intent, r port.Receipt) (port.WithdrawalProof, error) {
-	if p.Guard == nil || p.Cluster == nil {
-		return port.WithdrawalProof{}, ErrController
+	proof := port.WithdrawalProof{Receipt: r}
+	if p.Guard == nil || p.Publishers == nil || r.Handle["layout"] != layout {
+		return proof, ErrOwnership
 	}
 	if err := p.Guard(ctx, i); err != nil {
-		return port.WithdrawalProof{}, err
+		return proof, err
 	}
-	app, found, hub, err := p.application(ctx, i, r)
-	if err != nil && !errors.Is(err, ErrOwnership) {
-		return port.WithdrawalProof{}, err
+	cfg, err := ParseConfig(i.Binding.Config)
+	if err != nil {
+		return proof, err
 	}
-	if errors.Is(err, ErrOwnership) && found {
-		// Replaced by another incarnation: never delete what is not ours.
-		return port.WithdrawalProof{}, err
+	if r.Handle["path"] == "" || !strings.HasPrefix(r.Handle["path"], cfg.Root+"/") {
+		return proof, ErrOwnership
 	}
-	if found {
-		md, _ := app["metadata"].(map[string]any)
-		if finalizers, _ := md["finalizers"].([]any); len(finalizers) > 0 {
-			return port.WithdrawalProof{}, ErrOwnership
+	publisher, err := p.Publishers.ResolvePublisher(ctx, i.Binding)
+	if err != nil {
+		return proof, err
+	}
+	repo, ok := publisher.(Repository)
+	if !ok {
+		return proof, ErrController
+	}
+	guard := func(ctx context.Context) error { return p.Guard(ctx, i) }
+	removal, err := publisher.Publish(ctx, publication(i.ID+"/withdraw", cfg, r.Handle["path"], nil), guard)
+	if err != nil {
+		return proof, err
+	}
+	remaining, err := repo.ListFiles(ctx, cfg.Branch, cfg.Root)
+	if err != nil {
+		return proof, err
+	}
+	if len(remaining) == 0 {
+		index, err := p.indexPublisher(ctx, i.Binding, cfg)
+		if err != nil {
+			return proof, err
 		}
-		if err := p.Cluster.Delete(ctx, hub, persistence.ClusterObject{APIVersion: applicationAPI, Kind: "Application", Namespace: argoNamespace, Name: r.Handle["application"], UID: r.Handle["applicationUID"]}); err != nil {
-			return port.WithdrawalProof{}, err
-		}
-	}
-	if err == nil || !found {
-		if err := p.releaseShared(ctx, i, r.Handle["application"]); err != nil {
-			return port.WithdrawalProof{}, err
+		if err := publishIndex(ctx, index, indexIntent(i.ID+"/index-withdraw", cfg, nil), guard); err != nil {
+			return proof, err
 		}
 	}
 	var refs []execution.ObjectRef
 	_ = json.Unmarshal([]byte(r.Handle["inventory"]), &refs)
-	return port.WithdrawalProof{Receipt: r, ManagementStopped: true, RetainedObjects: refs}, nil
+	timeout, interval := p.WithdrawTimeout, p.PollInterval
+	if timeout <= 0 {
+		timeout = 10 * time.Minute
+	}
+	if interval <= 0 {
+		interval = 5 * time.Second
+	}
+	wait, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	for {
+		stopped, err := p.managementStopped(wait, i, r, repo, cfg, removal.Commit, refs)
+		if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+			return proof, err
+		}
+		if stopped {
+			proof.ManagementStopped, proof.RetainedObjects = true, refs
+			return proof, nil
+		}
+		select {
+		case <-wait.Done():
+			return proof, domain.ErrOutcomeUnknown
+		case <-time.After(interval):
+		}
+		if err := p.Guard(ctx, i); err != nil {
+			return proof, err
+		}
+	}
 }
 
-// releaseShared removes the Environment's AppProject once no Application uses
-// it, and the repository Secret (a reader credential) once no Application
-// reads that repository. Each is deleted only when its labels show this
-// Organization/Environment created it, by exact UID.
-func (p *Provider) releaseShared(ctx context.Context, i port.Intent, withdrawn string) error {
-	hub, err := p.hub(ctx, i.OrganizationKey, i.Binding)
+// managementStopped: the Application is gone, or it synced a commit that
+// contains the removal and none of the unit objects is managed any more.
+func (p *Provider) managementStopped(ctx context.Context, i port.Intent, r port.Receipt, repo Repository, cfg Config, removal string, refs []execution.ObjectRef) (bool, error) {
+	app, found, err := p.application(ctx, i, r)
 	if err != nil {
-		return err
+		return false, err
 	}
-	apps, err := p.Cluster.List(ctx, hub, applicationAPI, "Application", argoNamespace)
-	if err != nil {
-		return err
+	if !found {
+		return true, nil
 	}
-	cfg, _ := ParseConfig(i.Binding.Config)
-	projectUsed, repoUsed := false, false
-	for _, app := range apps {
-		md, _ := app["metadata"].(map[string]any)
-		if md["name"] == withdrawn {
-			continue
+	status, _ := app["status"].(map[string]any)
+	sync, _ := status["sync"].(map[string]any)
+	revision := asString(sync["revision"])
+	if revision == "" {
+		return false, nil
+	}
+	if revision != removal {
+		contains, err := repo.IsAncestor(ctx, cfg.Branch, removal, revision)
+		if err != nil || !contains {
+			return false, err
 		}
-		spec, _ := app["spec"].(map[string]any)
-		src, _ := spec["source"].(map[string]any)
-		projectUsed = projectUsed || spec["project"] == projectName(i)
-		repoUsed = repoUsed || (cfg.RepositoryURL != "" && src["repoURL"] == cfg.RepositoryURL)
 	}
-	release := func(apiVersion, kind, name string, want map[string]any) error {
-		obj, found, err := p.Cluster.Get(ctx, hub, apiVersion, kind, argoNamespace, name)
-		if err != nil || !found {
-			return err
-		}
-		md, _ := obj["metadata"].(map[string]any)
-		labels, _ := md["labels"].(map[string]any)
-		for k, v := range want {
-			if labels[k] != v {
-				return nil // not ours: leave it
+	resources := resourceState(app, i.Target.Namespace)
+	for _, ref := range refs {
+		if res, ok := resources[ref.Kind+"/"+ref.Name]; ok {
+			if prune, _ := res["requiresPruning"].(bool); !prune {
+				return false, nil
 			}
 		}
-		uid, _ := md["uid"].(string)
-		return p.Cluster.Delete(ctx, hub, persistence.ClusterObject{APIVersion: apiVersion, Kind: kind, Namespace: argoNamespace, Name: name, UID: uid})
 	}
-	org := i.Revision.Scope.OrganizationID
-	if !projectUsed {
-		if err := release(applicationAPI, "AppProject", projectName(i), map[string]any{"orchestrator.io/organization-id": org, "orchestrator.io/environment-id": i.Revision.Scope.EnvironmentID}); err != nil {
-			return err
-		}
-	}
-	if !repoUsed && cfg.RepositoryURL != "" {
-		return release("v1", "Secret", repoSecretName(org, cfg.RepositoryURL), map[string]any{secretType: "repository", "orchestrator.io/organization-id": org})
-	}
-	return nil
+	return true, nil
 }
 
 func (p *Provider) Reconcile(context.Context, port.Intent, port.Receipt) (port.Receipt, error) {
@@ -570,7 +596,8 @@ func (p *Provider) RemoveRetainedObjects(ctx context.Context, i port.Intent, r p
 }
 
 // PruneReleasedObjects removes objects an acknowledged newer revision no
-// longer declares, only once that revision is ready.
+// longer declares, only once that revision is ready. Argo CD keeps them as
+// requiresPruning because the ApplicationSet disables prune.
 func (p *Provider) PruneReleasedObjects(ctx context.Context, i port.Intent, r port.Receipt, objects []port.AppliedObject) error {
 	observed, err := p.Observe(ctx, i, r)
 	if err != nil {
@@ -592,20 +619,19 @@ func (p *Provider) PruneReleasedObjects(ctx context.Context, i port.Intent, r po
 }
 
 func (p *Provider) remove(ctx context.Context, i port.Intent, objects []port.AppliedObject) error {
-	if p.Guard == nil || p.Spoke == nil {
+	if p.Guard == nil || p.Cluster == nil {
 		return ErrController
 	}
 	for _, o := range objects {
 		if err := p.Guard(ctx, i); err != nil {
 			return err
 		}
-		if err := p.Spoke.Remove(ctx, i.Target, o.ObjectRef, o.UID); err != nil {
+		if err := p.Cluster.Remove(ctx, i.Target, o.ObjectRef, o.UID); err != nil {
 			return err
 		}
 	}
 	return nil
 }
-
 
 // ExportArtifact returns the admitted objects without delivery provenance.
 func (p *Provider) ExportArtifact(_ context.Context, raw []byte) ([]execution.Manifest, error) {

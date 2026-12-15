@@ -24,23 +24,30 @@ type PreviewPin struct {
 // SelectedProvider returns the provider kind of the Environment's desired CD
 // binding, or "" for Direct delivery.
 func SelectedProvider(ctx context.Context, st persistence.Store, orgKey string, env environment.Environment) (string, error) {
+	b, _, err := SelectedBinding(ctx, st, orgKey, env)
+	return b.ProviderKind, err
+}
+
+// SelectedBinding returns the desired CD binding version of an Environment;
+// false when the Environment does not select CD.
+func SelectedBinding(ctx context.Context, st persistence.Store, orgKey string, env environment.Environment) (domain.BindingVersion, bool, error) {
 	selection := env.DesiredDelivery.Effective()
 	if selection.Mode != domain.CD {
-		return "", nil
+		return domain.BindingVersion{}, false, nil
 	}
 	repo, ok := st.(persistence.DeliveryBindingRepository)
 	if !ok {
-		return "", ErrUnavailable
+		return domain.BindingVersion{}, false, ErrUnavailable
 	}
 	org, err := st.GetOrganization(ctx, orgKey)
 	if err != nil {
-		return "", err
+		return domain.BindingVersion{}, false, err
 	}
 	b, err := repo.GetDeliveryBinding(ctx, org.ID, selection.BindingID, selection.BindingVersion)
 	if err != nil {
-		return "", err
+		return domain.BindingVersion{}, false, err
 	}
-	return b.ProviderKind, nil
+	return b, true, nil
 }
 
 func PinForPreview(ctx context.Context, st persistence.Store, orgKey string, env environment.Environment) (PreviewPin, error) {

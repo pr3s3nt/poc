@@ -5,8 +5,7 @@ import { t } from '../../shared/i18n';
 import { Button } from '../../shared/ui/Button';
 import { CDKubernetesConnectionDialog } from './CDKubernetesConnectionDialog';
 import { listAccounts, type Account } from '../platform/accounts/accountsApi';
-import { getArgoSummary } from '../platform/argocd/argocdApi';
-import { createBinding, createGitConnection, getConnections, inspectProvider, type Discovery, getBinding, getBindings, getProviders, getPlatformDefault, setPlatformDefault, type GitConnection, type PlatformDefault, verifyBinding, type BindingDetails, type BindingInput, type BindingSummary, type ConfigField, type Provider } from './platformApi';
+import { getApplicationSetSample, createBinding, createGitConnection, getConnections, inspectProvider, type Discovery, getBinding, getBindings, getProviders, getPlatformDefault, setPlatformDefault, type GitConnection, type PlatformDefault, verifyBinding, type BindingDetails, type BindingInput, type BindingSummary, type ConfigField, type Provider } from './platformApi';
 
 const providerNames: Record<string, string> = { argocd: 'Argo CD', fleet: 'Fleet' };
 const providerName = (kind: string) => providerNames[kind] ?? kind;
@@ -16,7 +15,7 @@ const accountConfig = (p: Provider | undefined, key?: string): Record<string, st
 type Form = { usePlatformGit?: boolean; name: string; provider: string; account: string; config: Record<string, string>; username: string; password: string; retainCredential: boolean; previous?: BindingDetails };
 const empty: Form = { name: '', provider: '', account: '', config: {}, username: '', password: '', retainCredential: false };
 const key = (b: BindingSummary) => `${b.id}:${b.version}`;
-const defaults = (p?: Provider) => Object.fromEntries((p?.fields ?? []).filter(f => f.key !== 'productionTarget').map(f => [f.key, f.default ?? '']));
+const defaults = (p?: Provider) => Object.fromEntries((p?.fields ?? []).filter(f => f.key !== 'productionTarget' && f.kind !== 'clusterMap').map(f => [f.key, f.default ?? '']));
 const statusText = (status: string) => t(`cd.status.${['READY', 'UNVERIFIED', 'REJECTED', 'DISABLED'].includes(status) ? status : 'UNKNOWN'}`);
 
 const productionTargetFields = ['targetCluster', 'targetClusterUID', 'targetAccountKey', 'targetKubeSystemUID', 'agentNamespace', 'agentName', 'agentKind', 'releaseNamespace', 'serviceAccount', 'serviceAccountMode'];
@@ -32,7 +31,6 @@ const discoverable = (p?: Provider) => Boolean(p?.fields.some(f => f.key === 'wo
 export function CDProvidersPage() {
   const [platformGit, setPlatformGit] = useState<{ tokenConfigured: boolean; url: string; username: string; repositoryOwner?: string }>();
   const [providers, setProviders] = useState<Provider[]>([]);
-  const [hubKey, setHubKey] = useState('');
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [addingKubernetes, setAddingKubernetes] = useState(false);
   const [gitConnections, setGitConnections] = useState<GitConnection[]>([]);
@@ -55,7 +53,6 @@ export function CDProvidersPage() {
   useEffect(() => {
     const current = ++generation.current;
     setLoading(true);
-    void getArgoSummary().then(r => { if (generation.current === current) setHubKey(r.hub?.status === 'READY' ? r.hub.accountKey : ''); }).catch(() => {});
     void api<{ settings: { tokenConfigured: boolean; url: string; username: string; repositoryOwner?: string } }>('/platform/settings/git').then(r => { if (generation.current === current) setPlatformGit(r.settings); }).catch(() => {});
     Promise.all([getProviders(), listAccounts(), getBindings(), getPlatformDefault(), getConnections()]).then(([p, a, b, d, c]) => {
       if (generation.current !== current) return;
@@ -155,10 +152,8 @@ export function CDProvidersPage() {
     finally { if (generation.current === current) setBusy(false); }
   }
   function start() {
-    // ADR-044 §6: with a READY hub, Argo CD on the hub account is the default.
-    const argo = hubKey ? providers.find(item => item.kind === 'argocd') : undefined;
-    const p = argo ?? (providers.length === 1 ? providers[0] : undefined);
-    const selected = argo ? eligibleAccounts.find(a => a.key === hubKey) : eligibleAccounts.length === 1 ? eligibleAccounts[0] : undefined;
+    const p = providers.length === 1 ? providers[0] : undefined;
+    const selected = eligibleAccounts.length === 1 ? eligibleAccounts[0] : undefined;
     const next = { ...empty, usePlatformGit: Boolean(platformGit?.tokenConfigured), provider: p?.kind ?? '', account: selected?.key ?? '', config: { ...defaults(p), ...accountConfig(p, selected?.key) } };
     setGitForm(undefined); setDiscovery(undefined); setInspectError(''); setForm(next); setDetails(undefined); setError(''); setNotice('');
     if (selected) void inspect(next, selected);
@@ -189,6 +184,19 @@ export function CDProvidersPage() {
           <div className="form-actions"><Button type="button" disabled={locked || !gitForm.name.trim() || !gitForm.url.trim() || !gitForm.username || !gitForm.token} onClick={() => void createGit()}>{t('cd.saveGitConnection')}</Button></div>
         </div> : null}
       </div>;
+    }
+    if (f.kind === 'clusterMap') {
+      // UC-19 CFG-01: one Argo CD cluster name per READY Kubernetes account;
+      // empty rows are not saved.
+      return <fieldset key={f.key} className="editor-grid"><legend>{t(f.labelKey)}</legend><p className="form-info">{t('cd.fields.argocdClustersHelp')}</p>
+        {eligibleAccounts.map(a => {
+          const configKey = `${f.key}.${a.key}`;
+          return <label key={a.key} htmlFor={`cd-${configKey}`}>{a.name}<input id={`cd-${configKey}`} value={form.config[configKey] ?? ''} disabled={locked} maxLength={253} autoComplete="off" onChange={e => {
+            const config = { ...form.config };
+            if (e.target.value.trim()) config[configKey] = e.target.value.trim(); else delete config[configKey];
+            edit({ ...form, config });
+          }} /></label>;
+        })}</fieldset>;
     }
     if (f.key === 'targetMode') {
       return <div key={f.key} className="editor-grid"><label htmlFor="cd-target-mode">{t(f.labelKey)}</label>
@@ -241,8 +249,9 @@ export function CDProvidersPage() {
     {form ? <form className="content-panel create-form secret-store-form" onSubmit={event => void save(event)}><h2>{form.previous ? t('cd.newVersion') : t('cd.add')}</h2>
       <label>{t('cd.name')}<input value={form.name} required maxLength={120} disabled={locked} onChange={e => edit({ ...form, name: e.target.value })} /></label>
       {providers.length > 1 ? <><label htmlFor="cd-provider-kind">{t('cd.provider')}</label><select id="cd-provider-kind" required value={form.provider} disabled={locked || Boolean(form.previous)} onChange={e => { const p = providers.find(item => item.kind === e.target.value); edit({ ...form, provider: e.target.value, config: defaults(p) }); }}><option value="">{t('cd.chooseProvider')}</option>{providers.map(p => <option key={p.kind} value={p.kind}>{providerName(p.kind)}</option>)}</select></> : null}
-      <label htmlFor="cd-management-account">{t('cd.managementAccount')}</label><select id="cd-management-account" required value={form.account} disabled={locked} onChange={e => { setDiscovery(undefined); setInspectError(''); const next = { ...form, account: e.target.value, config: { ...withoutProductionTarget(form.config), ...accountConfig(provider, e.target.value) } }; edit(next); void inspect(next, eligibleAccounts.find(a => a.key === e.target.value)); }}><option value="">{t('cd.chooseAccount')}</option>{eligibleAccounts.map(a => <option key={a.key} value={a.key}>{a.name}</option>)}</select>
+      <label htmlFor="cd-management-account">{t(provider?.kind === 'argocd' ? 'cd.argocdAccount' : 'cd.managementAccount')}</label><select id="cd-management-account" required value={form.account} disabled={locked} onChange={e => { setDiscovery(undefined); setInspectError(''); const next = { ...form, account: e.target.value, config: { ...withoutProductionTarget(form.config), ...accountConfig(provider, e.target.value) } }; edit(next); void inspect(next, eligibleAccounts.find(a => a.key === e.target.value)); }}><option value="">{t('cd.chooseAccount')}</option>{eligibleAccounts.map(a => <option key={a.key} value={a.key}>{a.name}</option>)}</select>
       <Button type="button" disabled={locked} onClick={() => setAddingKubernetes(true)}>{t('cd.addKubernetesConnection')}</Button>
+      {provider?.kind === 'argocd' ? <p className="form-info">{t('cd.argocdAccountHelp')}</p> : null}
       {eligibleAccounts.length === 0 ? <p className="form-info">{t('cd.noAccount')}</p> : null}
       {discoverable(provider) ? <Button type="button" disabled={locked || !account} onClick={() => void inspect()}>{t(inspecting ? 'cd.inspecting' : 'cd.inspect')}</Button> : null}
       {inspecting ? <p role="status">{t('cd.inspecting')}</p> : null}
@@ -258,6 +267,24 @@ export function CDProvidersPage() {
       setAccounts(old => [...old, created]); setAddingKubernetes(false); setDiscovery(undefined);
       if (form) { const next = { ...form, account: created.key, config: { ...withoutProductionTarget(form.config), targetAccountKey: created.key, targetClusterUID: '' } }; edit(next); void inspect(next, created); }
     }} /> : null}
-    {details && !form ? <section className="content-panel"><h2>{details.binding.name} · {t('cd.version')} {details.binding.version}</h2><dl>{Object.entries(details.config).filter(([k]) => k !== 'caBundle' && k !== 'readSecretMode').map(([k, v]) => <div key={k}><dt>{t(`cd.fields.${k}`)}</dt><dd>{v || '—'}</dd></div>)}</dl><h3>{t('cd.usage')}</h3>{details.usage.length ? <ul>{details.usage.map(u => <li key={`${u.applicationKey}:${u.environmentKey}`}><Button onClick={() => navigate({ name: 'settings', applicationId: u.applicationKey, environment: u.environmentKey === 'production' ? 'production' : 'staging' })}>{u.applicationKey} / {u.environmentKey}</Button> {u.applied ? t('cd.applied') : t('cd.desired')}</li>)}</ul> : <p>{t('cd.unused')}</p>}</section> : null}
+    {details && !form ? <section className="content-panel"><h2>{details.binding.name} · {t('cd.version')} {details.binding.version}</h2><dl>{Object.entries(details.config).filter(([k]) => k !== 'caBundle' && k !== 'readSecretMode').map(([k, v]) => <div key={k}><dt>{k.startsWith('cluster.') ? t('cd.fields.argocdClusterFor', { account: k.slice('cluster.'.length) }) : t(`cd.fields.${k}`)}</dt><dd>{v || '—'}</dd></div>)}</dl>{details.binding.provider === 'argocd' ? <ApplicationSetSample id={details.binding.id} version={details.binding.version} /> : null}<h3>{t('cd.usage')}</h3>{details.usage.length ? <ul>{details.usage.map(u => <li key={`${u.applicationKey}:${u.environmentKey}`}><Button onClick={() => navigate({ name: 'settings', applicationId: u.applicationKey, environment: u.environmentKey === 'production' ? 'production' : 'staging' })}>{u.applicationKey} / {u.environmentKey}</Button> {u.applied ? t('cd.applied') : t('cd.desired')}</li>)}</ul> : <p>{t('cd.unused')}</p>}</section> : null}
+  </section>;
+}
+
+// UC-19 CFG-03: read-only sample the platform team applies once.
+function ApplicationSetSample({ id, version }: { id: string; version: number }) {
+  const [yaml, setYaml] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setYaml(undefined); setFailed(false); setCopied(false);
+    getApplicationSetSample(id, version).then(value => { if (live) setYaml(value); }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [id, version]);
+  return <section aria-labelledby="cd-applicationset"><div className="section-header"><h3 id="cd-applicationset">{t('cd.applicationSet.title')}</h3>
+    {yaml ? <Button type="button" onClick={() => { void navigator.clipboard?.writeText(yaml).then(() => setCopied(true)).catch(() => {}); }}>{copied ? t('cd.applicationSet.copied') : t('cd.applicationSet.copy')}</Button> : null}</div>
+    <p className="form-info">{t('cd.applicationSet.help')} <a href="https://github.com/pr3s3nt/poc/blob/main/orchestrator_docs/operations/argocd-gitops.md" target="_blank" rel="noreferrer">{t('cd.applicationSet.runbook')}</a></p>
+    {failed ? <p className="form-error" role="alert">{t('cd.applicationSet.loadFailed')}</p> : yaml ? <pre className="workload-preview" aria-label={t('cd.applicationSet.title')}>{yaml}</pre> : <p role="status">{t('cd.loading')}</p>}
   </section>;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { replaceRoute } from '../../../app/routes';
 import { Button } from '../../../shared/ui/Button';
 import { useCatalogList } from '../useCatalogList';
@@ -9,9 +9,6 @@ import type { Purpose } from './diagnostics/diagnosticsApi';
 import { CreateAccountForm } from './CreateAccountForm';
 import { accountGuidance, authLabel, getAccount, listAccounts, statusLabel, typeLabel, type Account } from './accountsApi';
 import { t } from '../../../shared/i18n';
-import { ArgoCDSection } from '../argocd/ArgoCDSection';
-import { AddonsTab } from '../argocd/AddonsTab';
-import { getArgoSummary, roleLabel, type ArgoSummary } from '../argocd/argocdApi';
 
 const listFailure = () => t('platform.accounts.driverAccounts.couldNotLoadTheInfrastructure');
 
@@ -27,25 +24,17 @@ function destination(account: Account): string {
  * over the same backing records as the legacy Connections page. No Environment
  * assignment and no applicability controls exist here.
  */
-type Tab = 'information' | 'diagnose' | 'addons';
-
-export function DriverAccountsPage({ initialAccount, initialTab, initialPurpose, initialReport }: { initialAccount?: string; initialTab?: 'diagnose' | 'addons'; initialPurpose?: 'use-case'; initialReport?: string }) {
+export function DriverAccountsPage({ initialAccount, initialTab, initialPurpose, initialReport }: { initialAccount?: string; initialTab?: 'diagnose'; initialPurpose?: 'use-case'; initialReport?: string }) {
   const { items, loading, loadError, reload } = useCatalogList(listAccounts, listFailure);
   const [selectedKey, setSelectedKey] = useState(initialAccount ?? '');
   const [detail, setDetail] = useState<Account | null>(null);
   const [detailState, setDetailState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [detailError, setDetailError] = useState('');
   const [listNotice, setListNotice] = useState('');
-  const [tab, setTab] = useState<Tab>(initialTab ?? 'information');
+  const [tab, setTab] = useState<'information' | 'diagnose'>(initialTab === 'diagnose' ? 'diagnose' : 'information');
   const [purpose, setPurpose] = useState<Purpose>(initialPurpose === 'use-case' ? 'USE_CASE' : 'GENERAL');
   const [reportId, setReportId] = useState(initialReport);
   const request = useRef(0);
-  // Argo CD roles (UC-19). A failed read only hides the column values.
-  const [argo, setArgo] = useState<ArgoSummary | null>(null);
-  const loadArgo = useCallback(async () => {
-    try { setArgo(await getArgoSummary()); } catch { setArgo(null); }
-  }, []);
-  useEffect(() => { void loadArgo(); }, [loadArgo]);
 
   async function loadDetail(key: string) {
     const id = ++request.current;
@@ -66,11 +55,11 @@ export function DriverAccountsPage({ initialAccount, initialTab, initialPurpose,
   }, [selectedKey]);
   useEffect(() => () => { request.current += 1; }, []);
 
-  function route(key: string, nextTab: Tab, nextPurpose: Purpose, report?: string) {
-    replaceRoute({ name: 'driver-accounts', ...(key ? { account: key } : {}), ...(key && nextTab !== 'information' ? { tab: nextTab } : {}),
+  function route(key: string, nextTab: 'information' | 'diagnose', nextPurpose: Purpose, report?: string) {
+    replaceRoute({ name: 'driver-accounts', ...(key ? { account: key } : {}), ...(key && nextTab === 'diagnose' ? { tab: 'diagnose' as const } : {}),
       ...(key && nextTab === 'diagnose' && nextPurpose === 'USE_CASE' ? { purpose: 'use-case' as const } : {}), ...(key && nextTab === 'diagnose' && report ? { report } : {}) });
   }
-  function select(key: string, nextTab: Tab = 'information', nextPurpose: Purpose = 'GENERAL', report?: string) {
+  function select(key: string, nextTab: 'information' | 'diagnose' = 'information', nextPurpose: Purpose = 'GENERAL', report?: string) {
     setSelectedKey(key); setTab(nextTab); setPurpose(nextPurpose); setReportId(report);
     route(key, nextTab, nextPurpose, report);
   }
@@ -96,14 +85,13 @@ export function DriverAccountsPage({ initialAccount, initialTab, initialPurpose,
       {listNotice ? <div className="form-success" role="status">{listNotice}</div> : null}
       {loading && visible.length === 0 ? <p>{t('platform.accounts.driverAccounts.loadingAccounts')}</p> : !loadError && visible.length === 0 ? <p>{t('platform.accounts.driverAccounts.noInfrastructureAccountsRegisteredYet')}</p> : null}
       {visible.length > 0 ? <table className="connection-table" aria-label={t('platform.accounts.driverAccounts.infrastructureAccounts')}>
-        <thead><tr><th scope="col">{t('platform.accounts.driverAccounts.name')}</th><th scope="col">{t('platform.accounts.driverAccounts.infrastructureType')}</th><th scope="col">{t('platform.accounts.driverAccounts.authentication')}</th><th scope="col">{t('platform.accounts.driverAccounts.target')}</th><th scope="col">{t('platform.accounts.driverAccounts.status')}</th><th scope="col">{t('argocd.role.column')}</th><th scope="col">{t('platform.accounts.driverAccounts.version')}</th><th scope="col">{t('platform.diagnostics.latest')}</th></tr></thead>
+        <thead><tr><th scope="col">{t('platform.accounts.driverAccounts.name')}</th><th scope="col">{t('platform.accounts.driverAccounts.infrastructureType')}</th><th scope="col">{t('platform.accounts.driverAccounts.authentication')}</th><th scope="col">{t('platform.accounts.driverAccounts.target')}</th><th scope="col">{t('platform.accounts.driverAccounts.status')}</th><th scope="col">{t('platform.accounts.driverAccounts.version')}</th><th scope="col">{t('platform.diagnostics.latest')}</th></tr></thead>
         <tbody>{visible.map((account) => <tr key={account.key} className={account.key === selectedKey ? 'row-selected' : undefined}>
           <td data-label={t('platform.accounts.driverAccounts.name')}><button type="button" className="link-button" aria-label={t('platform.accounts.driverAccounts.viewName', { name: account.name })} aria-pressed={account.key === selectedKey} onClick={() => select(account.key)}><strong>{account.name}</strong></button>{account.name !== account.key ? <small className="connection-key">{account.key}</small> : null}</td>
           <td data-label={t('platform.accounts.driverAccounts.infrastructureType')}>{typeLabel(account.type)}</td>
           <td data-label={t('platform.accounts.driverAccounts.authentication')}>{authLabel(account.authenticationType)}</td>
           <td data-label={t('platform.accounts.driverAccounts.target')}>{destination(account) || <span className="muted">—</span>}</td>
           <td data-label={t('platform.accounts.driverAccounts.status')}><span className={`status-badge${account.status === 'READY' ? ' status-badge-ready' : ''}`}>{statusLabel(account.status)}</span></td>
-          <td data-label={t('argocd.role.column')}>{account.type === 'INTERNAL' ? roleLabel(argo, account.key) || <span className="muted">—</span> : <span className="muted">—</span>}</td>
           <td data-label={t('platform.accounts.driverAccounts.version')}>{account.version}</td>
           <td data-label={t('platform.diagnostics.latest')}><LatestDiagnostic account={account} onOpen={(purposeKey, report) => select(account.key, 'diagnose', purposeKey, report)} /></td>
         </tr>)}</tbody>
@@ -115,13 +103,9 @@ export function DriverAccountsPage({ initialAccount, initialTab, initialPurpose,
         <nav className="tabs ac-account-tabs" aria-label={detail.name}>
           <button type="button" className={`tab${tab === 'information' ? ' tab-active' : ''}`} aria-current={tab === 'information' ? 'page' : undefined} onClick={() => select(detail.key, 'information')}>{t('platform.diagnostics.tabInformation')}</button>
           <button type="button" className={`tab${tab === 'diagnose' ? ' tab-active' : ''}`} aria-current={tab === 'diagnose' ? 'page' : undefined} onClick={() => select(detail.key, 'diagnose', purpose, reportId)}>{t('platform.diagnostics.tab')}</button>
-          {detail.type === 'INTERNAL' ? <button type="button" className={`tab${tab === 'addons' ? ' tab-active' : ''}`} aria-current={tab === 'addons' ? 'page' : undefined} onClick={() => select(detail.key, 'addons')}>{t('argocd.addons.tab')}</button> : null}
         </nav>
-        {tab === 'addons' && detail.type === 'INTERNAL'
-          ? <AddonsTab key={`addons-${detail.key}`} accountKey={detail.key} />
-          : tab !== 'diagnose'
-          ? <><AccountDetail key={detail.key} account={detail} onChanged={changed} onRefreshed={(account) => { setDetail(account); void reload(); }} />
-            {detail.type === 'INTERNAL' && argo ? <ArgoCDSection key={`argo-${detail.key}`} accountKey={detail.key} summary={argo} onChanged={loadArgo} /> : null}</>
+        {tab === 'information'
+          ? <AccountDetail key={detail.key} account={detail} onChanged={changed} onRefreshed={(account) => { setDetail(account); void reload(); }} />
           : <section className="content-panel"><DiagnoseTab key={detail.key} account={detail} purpose={purpose} reportId={reportId}
             onRoute={(nextPurpose, report) => { setPurpose(nextPurpose); setReportId(report); route(detail.key, 'diagnose', nextPurpose, report); }}
             onStale={() => { void loadDetail(detail.key); void reload(); }} onChanged={() => void reload()} /></section>}

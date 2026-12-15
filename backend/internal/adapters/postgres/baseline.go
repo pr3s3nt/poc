@@ -26,7 +26,7 @@ var baselineSQL string
 
 // baselineIdentity is the technical marker stored by a fresh initialization.
 // It identifies the frozen current schema version; history is recorded separately.
-const baselineIdentity = "orchestrator-schema-v13"
+const baselineIdentity = "orchestrator-schema-v14"
 
 // baselineLockKey serializes initialization and validation across instances.
 const baselineLockKey = 1862274311
@@ -395,7 +395,7 @@ func verifyMarker(ctx context.Context, tx pgx.Tx, schema string) (baselineMarker
 		}
 		return m, fmt.Errorf("postgres: read baseline marker: %w", err)
 	}
-	if rows == 1 && ((identity == "orchestrator-fresh-baseline-v02" && supportedSource(baselineSum) != "") || (identity == "orchestrator-schema-v1" && baselineSum == digest(versionOneSQL)) || (identity == "orchestrator-schema-v2" && baselineSum == digest(versionTwoSQL)) || (identity == "orchestrator-schema-v3" && baselineSum == digest(versionThreeSQL)) || (identity == "orchestrator-schema-v4" && baselineSum == digest(versionFourSQL)) || (identity == "orchestrator-schema-v5" && baselineSum == digest(versionFiveSQL)) || (identity == "orchestrator-schema-v6" && baselineSum == digest(versionSixSQL)) || (identity == "orchestrator-schema-v7" && baselineSum == digest(versionSevenSQL)) || (identity == "orchestrator-schema-v8" && baselineSum == digest(versionEightSQL)) || (identity == "orchestrator-schema-v9" && baselineSum == digest(versionNineSQL)) || (identity == "orchestrator-schema-v10" && baselineSum == digest(versionTenSQL)) || (identity == "orchestrator-schema-v11" && baselineSum == digest(versionElevenSQL)) || (identity == "orchestrator-schema-v12" && baselineSum == digest(versionTwelveSQL))) {
+	if rows == 1 && ((identity == "orchestrator-fresh-baseline-v02" && supportedSource(baselineSum) != "") || (identity == "orchestrator-schema-v1" && baselineSum == digest(versionOneSQL)) || (identity == "orchestrator-schema-v2" && baselineSum == digest(versionTwoSQL)) || (identity == "orchestrator-schema-v3" && baselineSum == digest(versionThreeSQL)) || (identity == "orchestrator-schema-v4" && baselineSum == digest(versionFourSQL)) || (identity == "orchestrator-schema-v5" && baselineSum == digest(versionFiveSQL)) || (identity == "orchestrator-schema-v6" && baselineSum == digest(versionSixSQL)) || (identity == "orchestrator-schema-v7" && baselineSum == digest(versionSevenSQL)) || (identity == "orchestrator-schema-v8" && baselineSum == digest(versionEightSQL)) || (identity == "orchestrator-schema-v9" && baselineSum == digest(versionNineSQL)) || (identity == "orchestrator-schema-v10" && baselineSum == digest(versionTenSQL)) || (identity == "orchestrator-schema-v11" && baselineSum == digest(versionElevenSQL)) || (identity == "orchestrator-schema-v12" && baselineSum == digest(versionTwelveSQL)) || (identity == "orchestrator-schema-v13" && baselineSum == digest(versionThirteenSQL))) {
 		return m, ErrUpgradeRequired
 	}
 	if rows != 1 || identity != baselineIdentity || baselineSum != digest(versionSQL) || schemaName != schema {
@@ -431,15 +431,21 @@ func verifyBaseline(ctx context.Context, tx pgx.Tx, schema string) error {
 		return fmt.Errorf("postgres: reference schema name: %w", err)
 	}
 	reference := "orch_baseline_ref_" + hex.EncodeToString(suffix[:])
-	if _, err = tx.Exec(ctx, `CREATE SCHEMA `+pgx.Identifier{reference}.Sanitize()); err != nil {
+	// The reference copy lives in a savepoint: rolling it back removes it
+	// before the grant verification that follows in this transaction and
+	// releases its locks.
+	sp, err := tx.Begin(ctx)
+	if err != nil {
 		return fmt.Errorf("postgres: verify baseline: cannot build the reference schema (%s)", sqlState(err))
 	}
-	if err = compareWithReference(ctx, tx, schema, reference, actual); err != nil {
+	defer sp.Rollback(ctx) //nolint:errcheck // a failed rollback fails the outer transaction
+	if _, err = sp.Exec(ctx, `CREATE SCHEMA `+pgx.Identifier{reference}.Sanitize()); err != nil {
+		return fmt.Errorf("postgres: verify baseline: cannot build the reference schema (%s)", sqlState(err))
+	}
+	if err = compareWithReference(ctx, sp, schema, reference, actual); err != nil {
 		return err
 	}
-	// The reference copy must not count as an object outside the baseline
-	// schema in the grant verification that follows in this transaction.
-	if _, err = tx.Exec(ctx, `DROP SCHEMA `+pgx.Identifier{reference}.Sanitize()+` CASCADE`); err != nil {
+	if err = sp.Rollback(ctx); err != nil {
 		return fmt.Errorf("postgres: verify baseline: cannot drop the reference schema (%s)", sqlState(err))
 	}
 	return useSchema(ctx, tx, schema)

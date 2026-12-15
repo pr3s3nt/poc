@@ -13,9 +13,11 @@ last_reviewed: 2026-11-18
 [UC-19](usecase/UC-19/README.md) replace the hub/spoke and add-on design of
 issue #74: the platform team installs Argo CD and one ApplicationSet, the
 Console writes Git and reads status. Migrations run as init containers; the
-delivery core no longer has a Job phase. Documentation is updated;
-implementation is in progress. Until it lands, `main` still contains the
-issue #74 implementation.
+delivery core no longer has a Job phase. The `argocd` provider writes one
+entry per Environment to the platform team's index repository and reads
+Application status with a read-only account; the hub, spoke, add-on and
+registry code of issue #74 and its tables (schema version 14) are removed.
+Acceptance on the kind Console is in progress.
 
 ## Console Documentation — issue #93
 

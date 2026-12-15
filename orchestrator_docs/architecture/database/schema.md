@@ -1179,8 +1179,11 @@ platform-installed Argo CD objects, which the Console no longer manages). A
 Harbor robot credential saved under ADR-044 stays unreferenced in the private
 credential store; it is never read again (accepted 2026-12-15, test data only). Argo CD bindings
 keep using `delivery_bindings` with provider kind `argocd`; their configuration
-is nonsecret (`argocdNamespace`, `cluster.<accountKey>`). The version 13
-section below is history.
+is nonsecret (`argocdNamespace`, `argocdIndexRepository`,
+`cluster.<accountKey>`). Version 14 has the structure of version 12; the frozen
+reference `version-014.sql` differs only by its header comment. Upgrade tests
+start from a populated version 13 (registry settings row and Console grants on
+the dropped tables). The version 13 section below is history.
 
 ## Argo CD hub-and-spoke — ADR-044 (schema version 13, removed in 14)
 

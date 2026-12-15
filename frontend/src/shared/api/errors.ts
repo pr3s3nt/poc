@@ -32,12 +32,10 @@ const messageTable = {
   STALE_VERSION: t('shared.errors.theDataChangedSinceIt'),
   FLEET_DEFINITION_TARGET_UNAVAILABLE: t('cd.definitionTargetUnavailable'),
   FLEET_TARGET_MISMATCH: t('promotion.reason.FLEET_TARGET_MISMATCH'),
-  ADDONS_REQUIRED: t('promotion.reason.ADDONS_REQUIRED'),
-  ARGOCD_TARGET_UNAVAILABLE: t('promotion.argoTarget.HUB_NOT_READY'),
+  ARGOCD_CLUSTER_UNMAPPED: t('promotion.argoClusterUnmapped'),
   PROMOTION_BLOCKED: t('promotion.blocked'),
   STALE_PREVIEW: t('shared.errors.thePreviewIsStalePreview'),
   ENVIRONMENT_BUSY: t('shared.errors.theEnvironmentIsBusyWith'),
-  CLUSTER_BUSY: t('shared.errors.clusterBusy'),
   CONNECTION_UNAVAILABLE: t('shared.errors.theConnectionIsInvalidOr'),
   COMMIT_UNCERTAIN: t('shared.errors.theServerCouldNotConfirm'),
   ACCOUNT_TARGET_MISMATCH: t('shared.errors.theNewCredentialDoesNot'),
@@ -124,7 +122,7 @@ const promotionReasons = ['INVALID_SOURCE', 'NO_CURRENT_RELEASE', 'IMAGE_DIGEST_
 
 const workloadDetails = ['CLASS', 'RESOURCE_PARAMS', 'INPUTS', 'SERVICE_ACCOUNT', 'VOLUMES', 'CLAIMS', 'VARIABLE', 'REFERENCES', 'DEFAULTS'] as const;
 
-export interface ErrorParams { plannerAccount?: string; fleetCluster?: string; cluster?: string; addons?: string; argoReason?: 'HUB_NOT_READY' | 'SPOKE_NOT_READY'; workload?: string; detail?: typeof workloadDetails[number]; promotionReason?: typeof promotionReasons[number]; configKey?: string; stage?: PlannerStage; reason?: PlannerReason; cleanupReason?: CleanupReason; resourceType?: string; file?: string }
+export interface ErrorParams { plannerAccount?: string; fleetCluster?: string; cluster?: string; workload?: string; detail?: typeof workloadDetails[number]; promotionReason?: typeof promotionReasons[number]; configKey?: string; stage?: PlannerStage; reason?: PlannerReason; cleanupReason?: CleanupReason; resourceType?: string; file?: string }
 
 // A bundle-relative file name of a TEMPLATE_SOURCE_INVALID error.
 const bundleFile = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+){0,7}$/;
@@ -186,37 +184,27 @@ export function safeParams(params: unknown): ErrorParams | undefined {
   if (typeof source.resourceType === 'string' && technicalID.test(source.resourceType)) out.resourceType = source.resourceType;
   if (typeof source.file === 'string' && source.file.length <= 256 && bundleFile.test(source.file)) out.file = source.file;
   out.promotionReason = promotionReasons.find((reason) => reason === source.reason);
+  if (source.reason === 'ARGOCD_CLUSTER_UNMAPPED' && typeof source.cluster === 'string' && technicalID.test(source.cluster)) out.cluster = source.cluster;
   if (source.reason === 'FLEET_TARGET_MISMATCH' && typeof source.plannerAccount === 'string' && technicalID.test(source.plannerAccount) && typeof source.fleetCluster === 'string' && technicalID.test(source.fleetCluster)) {
     out.plannerAccount = source.plannerAccount;
     out.fleetCluster = source.fleetCluster;
-  }
-  if (source.reason === 'HUB_NOT_READY' || source.reason === 'SPOKE_NOT_READY') {
-    out.argoReason = source.reason;
-    if (typeof source.cluster === 'string' && technicalID.test(source.cluster)) out.cluster = source.cluster;
-  }
-  if (source.reason === 'ADDONS_REQUIRED' && typeof source.cluster === 'string' && technicalID.test(source.cluster) && typeof source.addons === 'string' && /^[a-z0-9-]{1,63}(,[a-z0-9-]{1,63}){0,15}$/.test(source.addons)) {
-    out.cluster = source.cluster;
-    out.addons = source.addons;
   }
   if (out.promotionReason === 'WORKLOAD_CONFIGURATION' && typeof source.workload === 'string' && technicalID.test(source.workload)) {
     out.detail = workloadDetails.find(detail => detail === source.detail);
     if (out.detail) out.workload = source.workload;
   }
   if (typeof source.configKey === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(source.configKey)) out.configKey = source.configKey;
-  return out.plannerAccount || out.addons || out.argoReason || out.promotionReason || out.configKey || out.stage || out.reason || out.cleanupReason || out.resourceType || out.file ? out : undefined;
+  return out.plannerAccount || out.cluster || out.promotionReason || out.configKey || out.stage || out.reason || out.cleanupReason || out.resourceType || out.file ? out : undefined;
 }
 
 /** Vietnamese text for a code/status; never uses backend sentences. */
 export function messageFor(status: number, code?: string, params?: ErrorParams, field?: string): string {
   const base = (knownCode(code) ? errorMessages[code] : undefined) ?? fallbackByStatus(status);
+  if (code === 'ARGOCD_CLUSTER_UNMAPPED' && params?.cluster) {
+    return t('promotion.argoClusterUnmappedNamed', { cluster: params.cluster });
+  }
   if (code === 'FLEET_TARGET_MISMATCH' && params?.plannerAccount && params.fleetCluster) {
     return t('promotion.fleetMismatch', { account: params.plannerAccount, cluster: params.fleetCluster });
-  }
-  if (code === 'ARGOCD_TARGET_UNAVAILABLE' && params?.argoReason === 'SPOKE_NOT_READY' && params.cluster) {
-    return t('promotion.argoTarget.SPOKE_NOT_READY', { cluster: params.cluster });
-  }
-  if (code === 'ADDONS_REQUIRED' && params?.cluster && params.addons) {
-    return t('promotion.addonsRequired', { cluster: params.cluster, addons: params.addons.split(',').join(', ') });
   }
   if (code === 'PROMOTION_BLOCKED' && params?.promotionReason) {
     if (params.promotionReason === 'WORKLOAD_CONFIGURATION' && params.detail && params.workload) {

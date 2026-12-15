@@ -171,7 +171,6 @@ type PendingPrune interface {
 	PrunePendingReleasedObjects(context.Context, Intent, Receipt, []AppliedObject) (bool, error)
 }
 
-
 // ArtifactExporter reads only the encrypted, admitted artifact supplied by the
 // coordinator. Transfer must not rerender a template or infer intent from live
 // resources. Returned objects exclude provider ownership/provenance metadata.
@@ -224,6 +223,12 @@ type ConfigurationInitializer interface {
 }
 type ConfigurationInspector interface {
 	InspectConfiguration(context.Context, BindingVersion) (ConfigurationDiscovery, error)
+}
+
+// SetupSample renders the nonsecret object the platform team applies once
+// outside the Console for a binding (ADR-045: the Argo CD ApplicationSet).
+type SetupSample interface {
+	SetupSample(BindingVersion) (string, error)
 }
 
 // ApplicationRepositoryBinding separates reusable platform policy from the

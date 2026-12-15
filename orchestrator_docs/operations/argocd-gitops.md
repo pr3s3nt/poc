@@ -71,22 +71,14 @@ kubectl -n argocd apply -f applicationset.yaml
 Keep `prune: false` and `preserveResourcesOnDeletion: true`: the Console removes
 objects itself by UID.
 
-## 6. Read-only account for the Console
+## 6. Argo CD account in the Console
 
-Create a ServiceAccount with a Role in the Argo CD namespace that allows only
-`get`, `list` and `watch` on `applications.argoproj.io`, issue a kubeconfig for
-it and register it in the Console as a Kubernetes infrastructure account
-(UC-04). Select it as **Tài khoản đọc Argo CD**.
-
-```yaml
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata: {name: orchestrator-read, namespace: argocd}
-rules:
-  - apiGroups: [argoproj.io]
-    resources: [applications]
-    verbs: [get, list, watch]
-```
+Select as **Tài khoản đọc Argo CD** the Console infrastructure account (UC-04)
+of the cluster where Argo CD runs. It must be able to `get`/`list`
+`applications.argoproj.io` in the Argo CD namespace; the Console uses it for
+nothing else. UC-04 registers only accounts that can deploy workloads, so a
+dedicated read-only ServiceAccount cannot be registered yet
+([IMP-118](../implementation/deviations.md#imp-118--argo-cd-read-account-2026-12-15)).
 
 ## 7. Check
 

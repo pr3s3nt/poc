@@ -181,7 +181,6 @@ func TestCoordinatorRetiresOmittedPhaseAndDoesNotRemoveItTwice(t *testing.T) {
 	}
 }
 
-
 func (p *neutralProvider) ValidateConfiguration(port.BindingVersion) error { return nil }
 
 func TestBindingVersionRetainsOriginalConsumerConfiguration(t *testing.T) {

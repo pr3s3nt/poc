@@ -10,7 +10,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-
 func (p *Provider) ExportArtifact(_ context.Context, raw []byte) ([]execution.Manifest, error) {
 	var pkg Package
 	if json.Unmarshal(raw, &pkg) != nil {

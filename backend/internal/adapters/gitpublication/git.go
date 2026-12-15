@@ -2,7 +2,6 @@
 package gitpublication
 
 import (
-	"strconv"
 	"bytes"
 	"context"
 	"errors"
@@ -12,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -20,7 +20,7 @@ import (
 )
 
 var ErrPublication = errors.New("gitpublication: operation failed")
-var ErrConflict = errors.New("gitpublication: generated path changed concurrently")
+var ErrConflict = port.ErrConflict
 var ErrInvalid = errors.New("gitpublication: invalid generated publication")
 var branchShape = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$`)
 var segment = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$`)
@@ -355,4 +355,65 @@ func failureDetail(err, ctxErr error) string {
 		line = line[:160]
 	}
 	return strconv.Quote(credentialInURL.ReplaceAllString(line, "//***@"))
+}
+
+// ListFiles lists the files below dir on the remote head of branch, relative
+// to dir. A missing directory has no files.
+func (w *Writer) ListFiles(ctx context.Context, branch, dir string) ([]string, error) {
+	if !branchShape.MatchString(branch) || strings.Contains(branch, "..") || !validPath(dir) {
+		return nil, ErrInvalid
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err := w.fetch(ctx, branch); err != nil {
+		return nil, err
+	}
+	data, err := w.git(ctx, "ls-tree", "-r", "-z", "--name-only", "FETCH_HEAD", "--", dir+"/")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, entry := range bytes.Split(data, []byte{0}) {
+		if name, ok := strings.CutPrefix(string(entry), dir+"/"); ok && name != "" {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// IsAncestor reports whether commit contains ancestor, after fetching branch
+// so both commits are known locally.
+func (w *Writer) IsAncestor(ctx context.Context, branch, ancestor, commit string) (bool, error) {
+	if !branchShape.MatchString(branch) || strings.Contains(branch, "..") || !hexCommit(ancestor) || !hexCommit(commit) {
+		return false, ErrInvalid
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err := w.fetch(ctx, branch); err != nil {
+		return false, err
+	}
+	cmd := exec.CommandContext(ctx, "git", "-C", w.Dir, "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "merge-base", "--is-ancestor", ancestor, commit)
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}, w.Env...)
+	err := cmd.Run()
+	if err == nil {
+		return true, nil
+	}
+	var exited *exec.ExitError
+	if errors.As(err, &exited) && exited.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, ErrPublication
+}
+
+func hexCommit(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+			return false
+		}
+	}
+	return true
 }

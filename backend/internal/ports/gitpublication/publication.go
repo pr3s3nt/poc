@@ -5,8 +5,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"sort"
 )
+
+// ErrConflict: the branch moved or the generated path changed concurrently. A
+// caller may observe and retry its own idempotent intent, never force-push.
+var ErrConflict = errors.New("gitpublication: generated path changed concurrently")
 
 type Intent struct {
 	ID string

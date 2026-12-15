@@ -26,7 +26,7 @@ Diagrams: [sequence](sequence.puml) ([PNG](sequence.png)), [VOPC](vopc.puml) ([P
 
 1. CFG-02: `DeliveryBindingController` saves the binding version;
    `ArgoCDProvider.Verify` lists Applications through `ArgoCDReader` and checks
-   that the Git writer can write the index repository. The sample ApplicationSet is rendered from the binding's
+   that the Git writer can clone the index repository. The sample ApplicationSet is rendered from the binding's
    nonsecret repository owner, index repository and namespace.
 2. DEL-01: Preview resolves the placement's target account and refuses an
    unmapped account. Deploy refuses a rendered `Job` before the first delivery

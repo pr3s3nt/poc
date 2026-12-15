@@ -26,6 +26,7 @@ func (s *Server) registerDeliveryRoutes() {
 	s.mux.HandleFunc("GET /api/v1/delivery-bindings/{binding}", s.handleDeliveryBindingDetails)
 	s.mux.HandleFunc("POST /api/v1/delivery-bindings/{binding}/versions", s.handleCreateDeliveryBinding)
 	s.mux.HandleFunc("POST /api/v1/delivery-bindings/{binding}/verify", s.handleVerifyDeliveryBinding)
+	s.mux.HandleFunc("GET /api/v1/delivery-bindings/{binding}/argocd-applicationset", s.handleDeliverySetupSample)
 	s.mux.HandleFunc("GET /api/v1/applications/{id}/environments/{env}/delivery", s.handleGetDelivery)
 	s.mux.HandleFunc("GET /api/v1/delivery-default", s.handleGetDeliveryDefault)
 	s.mux.HandleFunc("PUT /api/v1/delivery-default", s.handleSetDeliveryDefault)
@@ -181,6 +182,31 @@ func (s *Server) handleDeliveryBindingDetails(w http.ResponseWriter, r *http.Req
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"binding": choice(details.Binding), "config": details.Binding.Config, "managementAccountKey": details.ManagementAccountKey, "managementAccountVersion": details.Binding.ManagementAccountVersion, "credentialConfigured": details.CredentialConfigured, "usePlatformGit": details.Binding.WriterCredentialRef == gitaccess.PlatformWriterReference, "usage": details.Usage, "verifiedAt": details.Binding.VerifiedAt, "reasonCode": details.Binding.ReasonCode})
+}
+
+// handleDeliverySetupSample returns the Argo CD ApplicationSet sample of a
+// binding version (UC-19 CFG-03); it contains no credential.
+func (s *Server) handleDeliverySetupSample(w http.ResponseWriter, r *http.Request) {
+	org, ok := s.platformActor(w, r)
+	if !ok {
+		return
+	}
+	if s.delivery == nil {
+		writeCode(w, codeServiceUnavailable, "")
+		return
+	}
+	version, err := strconv.ParseInt(r.URL.Query().Get("version"), 10, 64)
+	if err != nil || version < 1 {
+		writeCode(w, codeInvalidRequest, "")
+		return
+	}
+	sample, err := s.delivery.SetupSample(r.Context(), org, r.PathValue("binding"), version)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{"yaml": sample})
 }
 func (s *Server) handleVerifyDeliveryBinding(w http.ResponseWriter, r *http.Request) {
 	org, ok := s.platformActor(w, r)

@@ -52,12 +52,12 @@ node e2e/scenarios/environment-bundle/run.mjs cleanup   # when the trial is over
 | Stage | Checks |
 |---|---|
 | `prepare` | Developer selects the first store and then sees it read-only; keys saved; four workloads authored |
-| `deploy` | One Deploy of four workloads succeeds; one GitRepo watching `app` and `migrate`; migration Job Complete before the backend Deployment exists; `<workload>-config-v1` VSS/Secret at Vault version 1; app checks PASS, job DONE, PVC value survives Pod recreation, scheduled receipt (1, 6, 9) |
+| `deploy` | One Deploy of four workloads succeeds; one GitRepo watching `app`; no migration Job, the backend Pod ran init container `migrate` to completion ([ADR-045](../../../orchestrator_docs/architecture/decisions/ADR-045-argocd-gitops-delivery.md) §5); `<workload>-config-v1` VSS/Secret at Vault version 1; app checks PASS, job DONE, PVC value survives Pod recreation, scheduled receipt (1, 6, 9) |
 | `image` | Backend image only: same VSS/Secret/ServiceAccount/VaultAuth UIDs and Vault version (2) |
 | `secret` | Secret and its hash changed: Vault version 2, `-config-v2`, Pods on v2, v1 retained (3) |
 | `fail` | Secret change + missing worker image: FAILED, Console names worker, backend succeeded, Environment released, old worker Pod restarts on v2, frontend untouched (4, 7) |
 | `rollback` | Rollback restores `-config-v2` without a new Vault version; v3 VSS/Secret garbage collected; checks PASS (5, 8) |
-| `resync` | Forced Fleet resync re-runs no migration Job (6) |
+| `resync` | Forced Fleet resync restarts no backend Pod, so no migration re-runs (6) |
 | `cleanup` | Application deletion removes namespace, Fleet GitRepo and workload Vault paths (10) |
 
 ## Side effects and cleanup

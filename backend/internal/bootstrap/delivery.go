@@ -9,9 +9,7 @@ import (
 	argocdadapter "orchestrator/internal/adapters/delivery/argocd"
 	fleetadapter "orchestrator/internal/adapters/delivery/fleet"
 	gitadapter "orchestrator/internal/adapters/gitpublication"
-	k8s "orchestrator/internal/adapters/kubernetes"
 	githubhost "orchestrator/internal/adapters/repositoryhosting/github"
-	"orchestrator/internal/application/clustersetup"
 	appdelivery "orchestrator/internal/application/delivery"
 	"orchestrator/internal/ports/credentials"
 	port "orchestrator/internal/ports/delivery"
@@ -29,7 +27,7 @@ type deliveryStore interface {
 	persistence.OrganizationIdentityReader
 }
 
-func setupDelivery(opts Options, st persistence.Store, source execution.KubeconfigSource, creds credentials.Store, tf *terraformRuntime, hub *clustersetup.Service) (*appdelivery.Bindings, *appdelivery.Coordinator, error) {
+func setupDelivery(opts Options, st persistence.Store, source execution.KubeconfigSource, creds credentials.Store, tf *terraformRuntime) (*appdelivery.Bindings, *appdelivery.Coordinator, error) {
 	repo, ok := st.(deliveryStore)
 	if !ok {
 		return nil, nil, nil
@@ -73,18 +71,12 @@ func setupDelivery(opts Options, st persistence.Store, source execution.Kubeconf
 	if err := registry.Register("fleet", provider); err != nil {
 		return nil, nil, err
 	}
-	// ADR-044 §6: Argo CD delivery needs the Organization's hub (UC-19).
-	if hub != nil {
-		argo := &argocdadapter.Provider{Hub: hub, Cluster: &k8s.ClusterSetup{KubectlPath: opts.KubectlPath, Credentials: source, Connections: st},
-			Publishers: publishers, Management: appdelivery.Targets{Store: st, Identity: repo}, ReaderCredentials: readerCredentials,
-			Spoke: argocdadapter.KubectlSpoke{KubectlPath: opts.KubectlPath, Credentials: source}, Guard: coordinator.Guard, RecoveryGuard: coordinator.GuardRecovery,
-			OrganizationKey: func(ctx context.Context, id string) (string, error) {
-				org, err := repo.GetOrganizationByID(ctx, id)
-				return org.Key, err
-			}}
-		if err := registry.Register(argocdadapter.Kind, argo); err != nil {
-			return nil, nil, err
-		}
+	// ADR-045: Argo CD delivery writes Git and reads Argo CD read-only (UC-19).
+	argo := &argocdadapter.Provider{Reader: argocdadapter.KubectlReader{KubectlPath: opts.KubectlPath, Credentials: source},
+		Cluster: argocdadapter.KubectlCluster{KubectlPath: opts.KubectlPath, Credentials: source}, Publishers: publishers,
+		Management: appdelivery.Targets{Store: st, Identity: repo}, Guard: coordinator.Guard}
+	if err := registry.Register(argocdadapter.Kind, argo); err != nil {
+		return nil, nil, err
 	}
 	return service, coordinator, nil
 }

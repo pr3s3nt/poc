@@ -251,34 +251,58 @@ it('clears Git token and holds registration after a lost response until explicit
   expect(writes).toBe(1);
 });
 
-it('defaults to Argo CD on the READY hub and sends only Argo CD configuration', async () => {
+const argoFields = [
+  { key: 'gitConnectionKey', kind: 'gitConnection', labelKey: 'cd.fields.gitConnectionKey', required: false },
+  { key: 'argocdNamespace', kind: 'text', labelKey: 'cd.fields.argocdNamespace', default: 'argocd', required: true },
+  { key: 'argocdIndexRepository', kind: 'text', labelKey: 'cd.fields.argocdIndexRepository', default: 'orch-argocd-index', required: true },
+  { key: 'cluster', kind: 'clusterMap', labelKey: 'cd.fields.argocdClusters', required: false },
+];
+
+it('configures Argo CD with a read account, index repository and cluster names (UC-19 CFG-01)', async () => {
   const requests: { path: string; body: Record<string, unknown> }[] = [];
-  const hub = { ...account, key: 'hub-k8s', name: 'Hub cluster' };
+  const target = { ...account, key: 'prd-k8s', name: 'Production cluster' };
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const path = String(input);
     if (init?.method === 'POST') {
       requests.push({ path, body: JSON.parse(String(init.body)) as Record<string, unknown> });
       return Response.json({ ...ready, provider: 'argocd', name: 'Argo CD' }, { status: 201 });
     }
-    if (path.endsWith('/argocd')) return Response.json({ catalogVersion: '2026.12.0', argocdVersion: 'v3', hub: { accountKey: hub.key, status: 'READY' }, spokes: [] });
-    if (path.endsWith('/delivery-providers')) return Response.json({ providers: [
-      { kind: 'fleet', fields },
-      { kind: 'argocd', fields: [{ key: 'gitConnectionKey', kind: 'gitConnection', labelKey: 'cd.fields.gitConnectionKey', required: false }] },
-    ] });
-    if (path.endsWith('/driver-accounts')) return Response.json({ accounts: [account, hub] });
+    if (path.endsWith('/delivery-providers')) return Response.json({ providers: [{ kind: 'fleet', fields }, { kind: 'argocd', fields: argoFields }] });
+    if (path.endsWith('/driver-accounts')) return Response.json({ accounts: [account, target] });
     if (path.endsWith('/connections')) return Response.json({ connections: [{ key: 'team-git', name: 'Team Git', kind: 'GIT', status: 'READY' }] });
     if (path.endsWith('/delivery-default')) return Response.json({ bindingId: '', bindingVersion: 0, revision: 0 });
     return Response.json({ bindings: [] });
   }));
   const user = userEvent.setup(); render(<CDProvidersPage />);
   await user.click(await screen.findByRole('button', { name: 'Thêm cấu hình CD' }));
-  await waitFor(() => expect(screen.getByLabelText('CD provider')).toHaveValue('argocd'));
-  expect(screen.getByLabelText('Tài khoản quản lý CD')).toHaveValue('hub-k8s');
+  await user.selectOptions(screen.getByLabelText('CD provider'), 'argocd');
+  await user.selectOptions(screen.getByLabelText('Tài khoản đọc Argo CD'), 'local-k8s');
   expect(screen.queryByRole('button', { name: 'Tìm cấu hình trên cluster' })).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Repo chỉ mục')).toHaveValue('orch-argocd-index');
+  await user.type(screen.getByLabelText('Production cluster'), 'poc112');
   await user.selectOptions(screen.getByLabelText('Kết nối Git'), 'team-git');
   await user.type(screen.getByLabelText('Tên cấu hình'), 'Argo CD');
   await user.click(screen.getByRole('button', { name: 'Lưu cấu hình' }));
-  await waitFor(() => expect(requests.find(r => r.path.endsWith('/delivery-bindings'))?.body).toMatchObject({ provider: 'argocd', managementAccountKey: 'hub-k8s' }));
+  await waitFor(() => expect(requests.find(r => r.path.endsWith('/delivery-bindings'))?.body).toMatchObject({ provider: 'argocd', managementAccountKey: 'local-k8s' }));
   expect(requests.some(r => r.path.endsWith('/inspect'))).toBe(false);
-  expect(Object.keys(requests.find(r => r.path.endsWith('/delivery-bindings'))?.body.config as object)).toEqual(['gitConnectionKey']);
+  expect(requests.find(r => r.path.endsWith('/delivery-bindings'))?.body.config).toEqual({ gitConnectionKey: 'team-git', argocdNamespace: 'argocd', argocdIndexRepository: 'orch-argocd-index', 'cluster.prd-k8s': 'poc112' });
+});
+
+it('shows the ApplicationSet sample of an Argo CD configuration (UC-19 CFG-03)', async () => {
+  const binding = { ...ready, provider: 'argocd', name: 'Argo CD', status: 'READY' };
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
+    const path = String(input);
+    if (path.includes('/argocd-applicationset')) return Response.json({ yaml: 'kind: ApplicationSet\n' });
+    if (path.includes('/delivery-bindings/binding?')) return Response.json({ binding, config: { argocdNamespace: 'argocd', 'cluster.prd-k8s': 'poc112' }, managementAccountKey: 'local-k8s', managementAccountVersion: 3, credentialConfigured: true, usage: [] });
+    if (path.endsWith('/delivery-providers')) return Response.json({ providers: [{ kind: 'argocd', fields: argoFields }] });
+    if (path.endsWith('/driver-accounts')) return Response.json({ accounts: [account] });
+    if (path.endsWith('/connections')) return Response.json(noGitConnections);
+    if (path.endsWith('/delivery-default')) return Response.json({ bindingId: '', bindingVersion: 0, revision: 0 });
+    return Response.json({ bindings: [binding] });
+  }));
+  const user = userEvent.setup(); render(<CDProvidersPage />);
+  await user.click(await screen.findByRole('button', { name: 'Xem chi tiết' }));
+  expect(await screen.findByLabelText('ApplicationSet')).toHaveTextContent('kind: ApplicationSet');
+  expect(screen.getByText('Tên cụm trong Argo CD · prd-k8s')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Sao chép' })).toBeEnabled();
 });

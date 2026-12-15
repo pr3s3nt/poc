@@ -92,7 +92,7 @@ spec:
 | Code | Where | Meaning |
 |---|---|---|
 | `ARGOCD_READ_FAILED` | Verification | Applications in the namespace cannot be listed with the Argo CD account |
-| `ARGOCD_INDEX_UNAVAILABLE` | Verification | The index repository does not exist, has no `main` branch or cannot be written with the Git Connection |
+| `ARGOCD_INDEX_UNAVAILABLE` | Verification | The index repository does not exist, has no `main` branch or cannot be cloned with the Git Connection |
 | `GIT_CA_UNSUPPORTED` | Verification | Private Git CA not supported |
 | `ARGOCD_CLUSTER_UNMAPPED` | Preview | The placement's target account has no Argo CD cluster name |
 | `JOB_UNSUPPORTED` | Deploy (`failureCode`) | A rendered manifest has kind `Job` (all providers); refused before delivery writes |
