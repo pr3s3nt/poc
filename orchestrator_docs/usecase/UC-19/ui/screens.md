@@ -2,54 +2,46 @@
 id: UC-19-UI-SCREENS
 artifact: use-case-ui-screens
 status: current
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-15
 related: [UC-19-SPEC, UC-04]
 ---
 
 # UC-19 screens
 
-Reuse the Platform shell, the **Tài khoản hạ tầng** list/detail pages and the
-existing Preview → confirm pattern. Follow [shared UI design](../../../architecture/ui/README.md);
-no new top-level navigation. Short labels; explanations go to help text.
+Reuse the Platform shell and the existing **Cấu hình CD** page and form. Follow
+[shared UI design](../../../architecture/ui/README.md); no new navigation, no
+section on the infrastructure account pages. Short labels; explanations go to
+help text.
 
-## Tài khoản hạ tầng — list
+## Cấu hình CD — form, provider Argo CD
 
-Add one column **Vai trò CD** for Kubernetes accounts: `Cụm quản trị`,
-`Cụm đích`, `Cụm quản trị · Cụm đích` or empty. Status chips reuse existing
-tones (ready, pending, failed).
+Fields in order:
 
-## Tài khoản Kubernetes — detail
+1. **Kết nối Git** — existing Git Connection select.
+2. **Tài khoản đọc Argo CD** — select of READY Kubernetes infrastructure accounts.
+   Help: “Tài khoản chỉ cần quyền đọc Application trong namespace của Argo CD.”
+3. **Namespace Argo CD** — text, default `argocd`.
+4. **Tên cụm trong Argo CD** — a compact table: one row per READY Kubernetes
+   infrastructure account (account name, input). Empty rows are not saved.
+   Help: “Tên cụm đã đăng ký trong Argo CD (`argocd cluster list`).”
 
-New section **Argo CD**:
+Fleet topology discovery (**Tìm cấu hình trên cluster**) is not shown for
+Argo CD. Self-heal is not offered.
 
-- No role: buttons **Đặt làm cụm quản trị** and **Kết nối làm cụm đích**
-  (the latter disabled with a reason until a hub is READY).
-- Hub: Argo CD version, status, list of connected spokes, buttons
-  **Nâng cấp** (only when the catalog has a newer version) and **Bỏ vai trò**.
-- Spoke: Argo CD address, last check time, button **Ngắt kết nối**.
+## Cấu hình CD — detail, provider Argo CD
 
-The Preview panel lists objects to create/change, checks (SAN, identity, Harbor
-artifacts) and blockers, then **Xác nhận** / **Quay lại**. A running operation
-shows progress steps like deployment progress.
+Below the existing configuration summary, a section **ApplicationSet** with a
+read-only code block of the sample and a **Sao chép** button. One line of help:
+“Platform team áp một lần vào namespace Argo CD.” Link to the runbook.
 
-## Thành phần cụm
+## Deployment progress and errors
 
-A tab on the Kubernetes account detail. One table: add-on, version, status,
-action. Actions depend on status: **Cài**, **Nâng cấp**, **Nhận quản lý**,
-**Gỡ**; none when managed by another Console. Same Preview panel. Only Internal
-(Kubernetes) accounts have the tab (`?tab=addons`); actions stay disabled with a
-one-line note until the account is a READY spoke. Required add-ons show as
-`Cần: …` under the name.
+Unchanged screens (UC-06). Reason codes `ARGOCD_APPLICATION_MISSING`,
+`ARGOCD_SYNC_FAILED`, `ARGOCD_CLUSTER_UNMAPPED` and `JOB_UNSUPPORTED` have
+Vietnamese messages; Argo CD's own message is shown as detail.
 
-## Platform settings — Registry nội bộ
+## Removed
 
-Under existing platform settings: Harbor host, project, CA bundle (optional),
-robot username and password (write-only, shown as “Đã lưu”). A link to the
-mirror list download.
-
-## CD configuration
-
-The provider choice shows **Argo CD** first and selected when a hub is READY;
-**Fleet** remains available. Argo CD needs only the Git Connection; target
-clusters come from Resource Definitions, so the form preselects the hub account
-and hides **Tìm cấu hình trên cluster** (Fleet topology discovery).
+The **Argo CD** section and the **Thành phần cụm** tab of the infrastructure
+account pages, the **Registry nội bộ** settings and the hub preselection of the
+CD form.

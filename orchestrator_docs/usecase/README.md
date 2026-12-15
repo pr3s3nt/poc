@@ -46,7 +46,7 @@ Xây dựng orchestrator nội bộ sử dụng các contract và khái niệm g
 | [UC-16](UC-16/README.md) | Quản lý cấu hình workload | Developer | Chưa xếp ưu tiên |
 | [UC-17](UC-17/README.md) | Theo dõi và báo cáo hiệu quả platform | Platform Engineer, Administrator | Chưa xếp ưu tiên |
 | [UC-18](UC-18/README.md) | Xóa Application (draft) | Developer, Platform Engineer, Administrator | Chưa xếp ưu tiên |
-| [UC-19](UC-19/README.md) | Chuẩn bị cụm cho Argo CD: cụm quản trị, cụm đích, thành phần cụm | Platform Engineer, Administrator | Issue #74 |
+| [UC-19](UC-19/README.md) | Giao ứng dụng qua Argo CD có sẵn | Platform Engineer, Administrator | Issue #118 (thay #74) |
 
 ## 4. Architecturally significant use cases
 

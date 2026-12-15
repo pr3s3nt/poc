@@ -31,11 +31,21 @@ với đúng một Pod.
 | StatefulSet | Ứng dụng cần định danh và storage theo Pod; hiện giới hạn 1 replica |
 | CronJob | Tác vụ chạy theo lịch cron |
 
-Template **Backend API có migrate** (template source chuẩn từ `v0.5.0` của repo
-template chung) giống Backend API nhưng chạy thêm Job `<workload>-migrate` bằng
-image container chính với tham số `migrateArgs` (mặc định `migrate`). Job hoàn
-tất trước khi ứng dụng được cập nhật và chỉ chạy lại khi nội dung Job đổi
-([ADR-042](../architecture/decisions/ADR-042-environment-bundle-versioned-secrets.md)).
+Template **Backend API có migrate** giống Backend API nhưng thêm init container
+`migrate` vào Deployment: cùng image, biến môi trường và secret của container
+chính, chạy tham số `migrateArgs` (mặc định `migrate`). Mỗi Pod mới chỉ khởi động
+ứng dụng sau khi migrate thành công; migrate lỗi thì rollout dừng, Pod cũ vẫn
+chạy và Deploy báo lỗi workload
+([ADR-045](../architecture/decisions/ADR-045-argocd-gitops-delivery.md#5-migrations-as-init-containers)).
+Lệnh migrate của ứng dụng phải:
+
+- lấy khóa (ví dụ PostgreSQL advisory lock) vì mọi replica cùng chạy;
+- chạy lại nhiều lần không lỗi (`CREATE TABLE IF NOT EXISTS`, bảng phiên bản);
+- tương thích ngược: Pod cũ còn chạy trên schema mới khi rolling update, và bản
+  cũ phải khởi động được trên schema mới hơn sau Rollback.
+
+Workload không được khai báo object `Job`; Preview từ chối với `JOB_UNSUPPORTED`.
+CronJob vẫn dùng được.
 Không thấy mẫu này thì Environment đang ghim revision Definition cũ.
 
 Khi chọn template, kiểu thực thi đi theo mẫu. Với tự cấu hình, chọn kiểu thực thi

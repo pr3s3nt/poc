@@ -1,51 +1,42 @@
 @startuml
 title UC-19 - View of participating classes
 skinparam classAttributeIconSize 0
-class ClusterSetupController <<boundary>> {
-  +hubPreview() / hubApply()
-  +spokePreview() / spokeApply() / spokeDisconnect()
-  +addons() / addonPreview() / addonApply()
+class DeliveryBindingController <<boundary>> {
+  +saveBinding() / verify()
+  +applicationSetSample()
 }
-class HubService <<control>>
-class SpokeService <<control>>
-class AddonService <<control>>
-class ClusterOperationRunner <<control>> {
-  owner, fence, lease
-  checkpoint()
-  observeUnknown()
+class DeliveryCoordinator <<control>> {
+  phases()
+  readiness()
+  guardedCleanup()
 }
-class AddonCatalog <<entity>> {
-  version
-  argocd manifest
-  addons[]
-  harborReference()
+class ArgoCDProvider <<adapter>> {
+  +Verify() / Prepare() / Submit()
+  +Observe() / Withdraw()
+  environmentFile()
 }
-class RegistrySettings <<entity>> {
-  harborHost, project, caBundle
-  robotCredentialRef
+class GitPublisher <<adapter>> {
+  +Publish(intent)
+  +ListFiles(dir)
 }
-class ClusterSetupRepository <<entity>> {
-  argocd_hubs
-  argocd_spokes
-  cluster_addons
-  cluster_operations
+class ArgoCDReader <<adapter>> {
+  +GetApplication()
+  +ListApplications()
 }
-class KubernetesClient <<adapter>>
-class ArgoCDObjects <<adapter>>
-class HarborReader <<adapter>>
+class TargetCluster <<adapter>> {
+  +Inspect(objects)
+  +Remove(object, uid)
+}
+class DeliveryRepository <<entity>> {
+  binding versions
+  executions, receipts
+}
 
-ClusterSetupController --> HubService
-ClusterSetupController --> SpokeService
-ClusterSetupController --> AddonService
-HubService --> ClusterOperationRunner
-SpokeService --> ClusterOperationRunner
-AddonService --> ClusterOperationRunner
-HubService --> AddonCatalog
-AddonService --> AddonCatalog
-AddonCatalog --> RegistrySettings
-HubService --> HarborReader
-AddonService --> HarborReader
-ClusterOperationRunner --> ClusterSetupRepository
-ClusterOperationRunner --> KubernetesClient
-ClusterOperationRunner --> ArgoCDObjects
+DeliveryBindingController --> ArgoCDProvider
+DeliveryBindingController --> DeliveryRepository
+DeliveryCoordinator --> ArgoCDProvider
+DeliveryCoordinator --> DeliveryRepository
+ArgoCDProvider --> GitPublisher
+ArgoCDProvider --> ArgoCDReader
+ArgoCDProvider --> TargetCluster
 @enduml

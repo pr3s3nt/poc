@@ -59,7 +59,7 @@ Definition edits are version CAS; historical execution/cleanup pins remain.
 Actual V02 delivery is tracked in CURRENT_STATE/evidence, not implied by design.
 
 - [Deployment review artifact/progress contract](contracts/deployment-review.md) — ADR-019, UC-05/09 desktop visual review.
-- [Argo CD platform contract](contracts/argocd-platform.md) — ADR-044, UC-19 hub, spokes, add-ons and `argocd` delivery provider.
+- [Argo CD GitOps contract](contracts/argocd-platform.md) — ADR-045, UC-19 `argocd` provider configuration, Environment file and ApplicationSet sample.
 
 ## Git-owned manifest policy (accepted design)
 

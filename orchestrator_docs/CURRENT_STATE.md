@@ -7,25 +7,15 @@ last_reviewed: 2026-11-18
 
 # Current project state
 
-## Argo CD hub-and-spoke — issue #74 (in progress on `features/argocd`)
+## Argo CD GitOps — issue #118 (in progress on `main`)
 
-[ADR-044](architecture/decisions/ADR-044-argocd-hub-and-spoke.md) and
-[UC-19](usecase/UC-19/README.md) define Argo CD installed by the platform on a hub,
-spokes, cluster add-ons and the `argocd` delivery provider for an air-gapped
-Harbor/GitHub Enterprise environment. Implemented on the branch (not merged or
-deployed): schema version 13, the internal registry settings and mirror list,
-hub install/adopt/upgrade/remove of pinned Argo CD v3.6.4 from Harbor, spoke
-connect/disconnect with a hub probe, and the Console Argo CD section, **Vai trò
-CD** column and **Registry nội bộ** settings, the pinned add-on catalog
-(Gateway API, Traefik, Vault Secrets Operator, CloudNativePG, metrics-server)
-delivered as hub Argo CD Applications from Harbor OCI with the **Thành phần cụm**
-tab, the `mirror-catalog` command, the `argocd` delivery provider (one hub
-Application per delivery unit pinned to the published commit, guarded prune
-and UID-checked withdrawal) and Preview blocking on an existing-cluster
-Definition's `requiredAddons`. A real Staging deploy, Production promotion,
-update, workload removal and Application deletion passed on the test clusters.
-A private Git CA is not supported by the `argocd` provider yet. Fleet stays
-available for existing applications.
+[ADR-045](architecture/decisions/ADR-045-argocd-gitops-delivery.md) and
+[UC-19](usecase/UC-19/README.md) replace the hub/spoke and add-on design of
+issue #74: the platform team installs Argo CD and one ApplicationSet, the
+Console writes Git and reads status. Migrations run as init containers; the
+delivery core no longer has a Job phase. Documentation is updated;
+implementation is in progress. Until it lands, `main` still contains the
+issue #74 implementation.
 
 ## Console Documentation — issue #93
 

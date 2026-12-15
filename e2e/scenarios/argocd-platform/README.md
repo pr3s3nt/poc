@@ -8,7 +8,7 @@ and the [platform contract](../../../orchestrator_docs/architecture/contracts/ar
 
 - A Console with a READY Argo CD hub, the Staging and Production cluster accounts
   connected as READY spokes, and a READY `argocd` CD configuration selected as
-  default ([Harbor mirror runbook](../../../orchestrator_docs/operations/harbor-mirror.md)
+  default (Harbor mirror runbook, removed by ADR-045
   for the catalog images).
 - An Application whose Staging and Production Environments were each deployed
   at least once through that configuration (existing-cluster Definitions select

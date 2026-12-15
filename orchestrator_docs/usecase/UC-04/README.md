@@ -28,8 +28,8 @@ Specification/realization định nghĩa yêu cầu, không chứng minh impleme
 
 UI: [screens](ui/screens.md), [states](ui/states.md), [HTTP mapping](ui/api-mapping.md).
 
-Argo CD hub/spoke roles and cluster add-ons: [UC-19](../UC-19/README.md),
-[ADR-044](../../architecture/decisions/ADR-044-argocd-hub-and-spoke.md).
+Argo CD GitOps delivery: [UC-19](../UC-19/README.md),
+[ADR-045](../../architecture/decisions/ADR-045-argocd-gitops-delivery.md).
 
 ## Implementation entry points
 

@@ -2,123 +2,114 @@
 id: UC-19-SPEC
 artifact: use-case-specification
 status: current
-last_reviewed: 2026-12-08
-related: [ADR-044, ADR-030, UC-03, UC-04, UC-06]
+last_reviewed: 2026-12-15
+related: [ADR-045, ADR-030, ADR-033, UC-04, UC-05, UC-06]
 ---
 
-# UC-19 — Chuẩn bị cụm cho Argo CD: cụm quản trị, cụm đích và thành phần cụm
+# UC-19 — Giao ứng dụng qua Argo CD có sẵn
 
 ## Mục tiêu
 
-Platform Engineer chuẩn bị hạ tầng giao hàng ngay trên Console, trong mạng nội
-bộ không ra Internet: chọn **cụm quản trị (hub)** để nền tảng cài Argo CD, kết
-nối **cụm đích (spoke)** vào Argo CD và cài/nâng cấp/nhận quản lý/gỡ **thành phần
-cụm (add-on)**. Quyết định thiết kế ở
-[ADR-044](../../architecture/decisions/ADR-044-argocd-hub-and-spoke.md).
+Platform Engineer nối Console với một Argo CD do platform team tự cài. Sau đó
+mọi ứng dụng dùng cấu hình CD này được giao theo GitOps: Console chỉ ghi Git và
+đọc trạng thái, Argo CD sinh Application và đồng bộ lên cụm. Quyết định thiết kế
+ở [ADR-045](../../architecture/decisions/ADR-045-argocd-gitops-delivery.md).
 
 ## Actors
 
 - **Primary:** Platform Engineer, Admin của Organization.
-- **Supporting:** Kubernetes cluster (hub, spoke), Argo CD, Harbor, Git host.
+- **Secondary:** Developer deploy ứng dụng ([UC-06](../UC-06/specification.md)).
+- **Supporting:** Argo CD, Git host, cụm đích.
 
 ## Tiền điều kiện
 
 - **PRE-01:** Người dùng đăng nhập với role ADMIN hoặc PLATFORM_ENGINEER.
-- **PRE-02:** Cụm đã được đăng ký là tài khoản Kubernetes Internal `READY`
-  ([UC-04](../UC-04/specification.md)), credential có quyền cluster-admin.
-- **PRE-03:** Cài đặt **Registry nội bộ** (Harbor) đã được lưu; các artifact
-  của catalog đã được mirror vào Harbor (xem [runbook mirror](../../operations/harbor-mirror.md)).
-- **PRE-04:** Node của các cụm kéo được image từ Harbor (cấu hình runtime của
-  node do người vận hành chuẩn bị, ngoài phạm vi).
+- **PRE-02:** Platform team đã cài Argo CD, đăng ký các cụm đích, tạo AppProject
+  và cấp quyền chỉ đọc Application trong namespace của Argo CD
+  ([runbook](../../operations/argocd-gitops.md)).
+- **PRE-03:** Có một tài khoản hạ tầng `READY` tới cụm chạy Argo CD với quyền
+  chỉ đọc đó, một Git Connection có quyền tạo repo, và tài khoản hạ tầng của các
+  cụm đích ([UC-04](../UC-04/specification.md)).
 
 ## Trigger
 
-- **TRG-01:** Chọn **Đặt làm cụm quản trị** trên một tài khoản Kubernetes.
-- **TRG-02:** Chọn **Kết nối làm cụm đích** trên một tài khoản Kubernetes.
-- **TRG-03:** Chọn một thao tác trong trang **Thành phần cụm** của một cụm.
+- **TRG-01:** Tạo hoặc sửa cấu hình CD loại **Argo CD** trên trang Cấu hình CD.
+- **TRG-02:** Deploy, Promote, Rollback, gỡ workload hoặc xóa ứng dụng của một
+  Environment dùng cấu hình này (UC-06, UC-07, UC-12).
 
-## Main success scenario — cụm quản trị
+## Main success scenario — cấu hình
 
-1. **HUB-01:** Hệ thống tạo Preview chỉ đọc: phát hiện Argo CD có sẵn (phiên bản,
-   người sở hữu), liệt kê mọi object sẽ tạo, kiểm tra từng artifact của catalog
-   đã có trong Harbor. Preview trả token pin tài khoản, version tài khoản, phiên
-   bản catalog và trạng thái phát hiện.
-2. **HUB-02:** Người dùng xác nhận. Hệ thống kiểm tra lại token, khóa thao tác
-   cụm (owner/fence) và áp manifest Argo CD đã ghim bằng server-side apply.
-3. **HUB-03:** Hệ thống chờ mọi Deployment/StatefulSet của Argo CD sẵn sàng,
-   lưu receipt (UID object, phiên bản) và đặt hub `READY`.
+1. **CFG-01:** Người dùng chọn Git Connection, tài khoản đọc Argo CD, namespace
+   của Argo CD (mặc định `argocd`) và nhập tên cụm trong Argo CD cho từng tài
+   khoản hạ tầng của cụm đích.
+2. **CFG-02:** Hệ thống lưu version mới và xác minh: liệt kê được Application
+   trong namespace bằng tài khoản đọc; Git Connection dùng được. Đạt thì cấu
+   hình `READY`.
+3. **CFG-03:** Trang hiện **ApplicationSet mẫu** đã điền chủ sở hữu Git, tiền tố
+   repo, namespace và nút **Sao chép**. Platform team áp nó một lần cho Argo CD.
 
-## Main success scenario — cụm đích
+## Main success scenario — giao ứng dụng
 
-4. **SPK-01:** Người dùng nhập **địa chỉ Argo CD dùng để gọi cụm** (DNS hoặc IP
-   tĩnh). Nếu cụm cũng là hub, dùng đích in-cluster và không cần địa chỉ.
-5. **SPK-02:** Preview kiểm tra: địa chỉ có trong SAN chứng chỉ API server; danh
-   tính cụm (UID namespace `kube-system`) khớp tài khoản; liệt kê object sẽ tạo
-   trên cụm đích và trên hub.
-6. **SPK-03:** Sau xác nhận, hệ thống tạo `kube-system/argocd-manager`,
-   ClusterRoleBinding `cluster-admin`, token Secret trên cụm đích, rồi ghi
-   cluster Secret vào Argo CD trên hub.
-7. **SPK-04:** Một Job thăm dò ngắn trên hub (image ghim từ Harbor) gọi
-   `GET /version` qua địa chỉ đã khai báo với token vừa cấp. Thành công thì spoke
-   `READY`; Job được xóa.
+4. **DEL-01:** Preview deploy kiểm tra tài khoản cụm đích của placement có tên
+   cụm Argo CD trong bảng ánh xạ, và manifest không có `Job`.
+5. **DEL-02:** Lần đầu của Environment, hệ thống ghi file
+   `.orchestrator/environments/<env>.json` (tên Application, tên cụm, namespace,
+   thư mục) vào repo deploy của ứng dụng; sau đó ghi từng phần theo thứ tự
+   Prerequisite → Rollout → Route như mọi CD provider.
+6. **DEL-03:** ApplicationSet sinh Application `<repo>-<env>` cho Environment và
+   đồng bộ thư mục `environments/<env>` lên cụm đích. Không có bước làm tay riêng
+   cho ứng dụng.
+7. **DEL-04:** Sau mỗi phần, hệ thống đọc Application (điều kiện lỗi, kết quả
+   sync) bằng tài khoản đọc và đọc object trên cụm đích bằng tài khoản hạ tầng.
+   Mọi object của phần mang đúng revision và rollout xong thì phần đó Ready; hết
+   các phần thì `RELEASE_READY`.
+8. **DEL-05:** Migrate chạy bằng init container của workload; Pod mới chỉ chạy
+   app sau khi migrate xong.
 
-## Main success scenario — thành phần cụm
+## Main success scenario — gỡ
 
-8. **ADD-01:** Trang Thành phần cụm hiện mỗi add-on của catalog với trạng thái:
-   chưa cài, nền tảng quản lý, cài ngoài, lệch phiên bản, lỗi, hoặc do Console
-   khác quản lý.
-9. **ADD-02:** Cài/nâng cấp/nhận quản lý/gỡ đều qua Preview → xác nhận. Cài và
-   nâng cấp tạo hoặc cập nhật một Argo CD Application trong AppProject
-   `orchestrator-addons`, nguồn Harbor, phiên bản ghim. Nhận quản lý ghi nhận
-   object hiện có và nhãn sở hữu, không đổi workload. Gỡ xóa Application rồi chờ
-   tài nguyên của add-on biến mất.
-10. **ADD-03:** Hệ thống chờ Application `Synced`/`Healthy` và mọi workload của
-    add-on sẵn sàng rồi mới báo thành công.
+9. **RM-01:** Gỡ workload hoặc xóa ứng dụng: hệ thống xóa thư mục của phần khỏi
+   Git, chờ Argo CD thôi quản lý object (đánh dấu cần prune hoặc không còn), rồi
+   xóa object theo UID trên cụm đích.
+10. **RM-02:** Khi Environment không còn phần nào, hệ thống xóa file Environment;
+    ApplicationSet xóa Application và giữ nguyên tài nguyên. Namespace được dọn
+    bằng Terraform như hiện nay.
 
 ## Luồng lỗi
 
-- **ERR-01:** Artifact thiếu trong Harbor → Preview `BLOCKED`, nêu đúng tên
-  artifact; không thay đổi gì.
-- **ERR-02:** Argo CD/add-on có sẵn do Console khác sở hữu → chỉ xem, không có
-  thao tác thay đổi.
-- **ERR-03:** Địa chỉ cụm đích không có trong SAN, hub không gọi tới được, hoặc
-  trỏ tới cụm khác → `REJECTED` với lý do cụ thể; dọn object vừa tạo theo receipt.
-- **ERR-04:** Token Preview cũ (tài khoản, catalog hoặc trạng thái đổi) → 409,
-  không có tác dụng phụ.
-- **ERR-05:** Kết quả thay đổi không xác định (mất kết nối giữa chừng) → thao tác
-  `OUTCOME_UNKNOWN`, giữ khóa; chỉ quan sát lại rồi mới cho thử tiếp.
-- **ERR-06:** Gỡ add-on khi probe "đang dùng" tìm thấy object phụ thuộc → bị chặn,
-  nêu object đang dùng.
-- **ERR-07:** Đổi hub hoặc ngắt kết nối cụm đích khi còn Application của nền
-  tảng nhắm tới cụm đó → bị chặn, nêu số Application còn lại.
+- **ERR-01:** Tài khoản đọc không liệt kê được Application → cấu hình `FAILED`
+  với lý do `ARGOCD_READ_FAILED`.
+- **ERR-02:** Tài khoản cụm đích chưa có tên cụm Argo CD → Preview `BLOCKED`
+  (`ARGOCD_CLUSTER_UNMAPPED`), không ghi gì.
+- **ERR-03:** Manifest có `kind: Job` → Preview `BLOCKED` (`JOB_UNSUPPORTED`).
+- **ERR-04:** Chưa có Application cho Environment (ApplicationSet chưa áp, repo
+  chưa khớp bộ lọc) → phần đang chờ với lý do `ARGOCD_APPLICATION_MISSING`; hết
+  hạn chờ thì Deploy lỗi và nêu lý do này.
+- **ERR-05:** Argo CD báo lỗi sync hoặc điều kiện lỗi của Application → Deploy
+  lỗi với `ARGOCD_SYNC_FAILED` và thông điệp của Argo CD.
+- **ERR-06:** Migrate lỗi → Pod mới không sẵn sàng, rollout dừng, Pod cũ vẫn
+  chạy; Deploy lỗi và đánh dấu workload theo [ADR-042](../../architecture/decisions/ADR-042-environment-bundle-versioned-secrets.md).
+- **ERR-07:** Application tên trùng nhưng trỏ repo, thư mục hoặc namespace khác →
+  lỗi sở hữu, không gỡ gì.
 
 ## Hậu điều kiện
 
-- **POST-01:** Mỗi Organization có tối đa một hub `READY`; Argo CD chạy đúng
-  phiên bản catalog, mọi image lấy từ Harbor.
-- **POST-02:** Mỗi spoke `READY` có cluster Secret trên hub và kết nối đã được
-  kiểm từ phía hub.
-- **POST-03:** Add-on do nền tảng quản lý được giao qua Argo CD, có receipt.
-- **POST-04:** Credential (token, robot account) không xuất hiện trong API,
-  review, log hoặc Git.
+- **POST-01:** Repo deploy của ứng dụng chứa file Environment và manifest đã
+  giao; không chứa secret.
+- **POST-02:** Console không tạo, sửa hay xóa object nào trên cụm chạy Argo CD.
+- **POST-03:** Object bị bỏ khỏi Git chỉ bị xóa theo UID sau khi bản mới Ready
+  hoặc Argo CD đã thôi quản lý.
 
 ## Quy tắc nghiệp vụ
 
-- **BR-01:** Một cụm có thể vừa là hub vừa là spoke; mỗi Organization một hub.
-- **BR-02:** Argo CD chỉ được cài trực tiếp một lần trên hub; mọi add-on và
-  workload sau đó đi qua Argo CD.
-- **BR-03:** Mọi object nền tảng tạo mang nhãn `orchestrator.io/managed-by` và
-  Organization; gỡ chỉ đúng object trong receipt với điều kiện UID/resourceVersion.
-- **BR-04:** Cụm đích dùng ServiceAccount cluster-admin riêng cho Argo CD
-  (quyết định người dùng 2026-12-08).
-- **BR-05:** Không cài/thay thế chồng lên Argo CD hoặc add-on có sẵn; chỉ nhận
-  quản lý sau Preview và xác nhận.
-- **BR-06:** Không tự động nâng cấp; nâng cấp là thao tác riêng tới phiên bản
-  catalog mới hơn.
-- **BR-07:** Resource Definition loại existing-cluster khai báo `requiredAddons`;
-  Preview deploy (UC-05) bị chặn (`ADDONS_REQUIRED`) khi cụm đích thiếu add-on
-  `READY`. Với cấu hình CD Argo CD, Preview cũng bị chặn khi hub hoặc spoke
-  chưa `READY` (`ARGOCD_TARGET_UNAVAILABLE`).
+- **BR-01:** Một Application cho mỗi Environment; tên `<repo>-<env>`.
+- **BR-02:** ApplicationSet dùng `prune: false` và `preserveResourcesOnDeletion: true`;
+  Console giữ quyền dọn object theo UID.
+- **BR-03:** Self-heal do platform team đặt trong ApplicationSet; cấu hình CD
+  Argo CD không nhận lựa chọn self-heal của Environment.
+- **BR-04:** Không chuyển quyền quản lý giữa Fleet và Argo CD.
+- **BR-05:** Template không sinh Job cho mọi CD provider; migrate phải có khóa,
+  chạy lại được và tương thích ngược ([hướng dẫn](../../operations/workload-authoring.md)).
 
 ## Giao diện
 
@@ -126,5 +117,5 @@ cụm (add-on)**. Quyết định thiết kế ở
 
 ## Ngoài phạm vi
 
-EKS/AWS; HA Argo CD; công khai UI/SSO của Argo CD; chart/YAML ngoài catalog;
-cấu hình runtime của node; chuyển app từ Fleet sang Argo CD.
+Cài, nâng cấp hay cấu hình Argo CD; đăng ký cụm; add-on của cụm; Git CA riêng
+cho Argo CD; chuyển ứng dụng Fleet sang Argo CD.

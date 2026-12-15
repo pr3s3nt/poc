@@ -18,6 +18,10 @@ related: [ADR-007, ADR-014, ADR-016, ADR-017, ADR-024]
 > ADR-042 (2026-11-10): new Environment deliveries use two units per
 > Environment (`app`, `migrate`) instead of per-workload phase packages.
 > Decision 8's Job/UID cleanup guarantees are kept for the `migrate` unit.
+>
+> ADR-045 (2026-12-15): the Job phase is removed. Manifests of kind `Job` are
+> refused; migrations run as init containers of the workload. Phases are
+> Prerequisite → Rollout → Route. Delivered `migrate` units are only withdrawn.
 
 
 ## Decision and authorization

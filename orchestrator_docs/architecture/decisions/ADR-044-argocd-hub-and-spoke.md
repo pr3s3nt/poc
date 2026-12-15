@@ -1,12 +1,18 @@
 ---
 id: ADR-044
 artifact: architecture-decision
-status: current
-last_reviewed: 2026-12-08
+status: superseded
+superseded_by: ADR-045
+last_reviewed: 2026-12-15
 related: [ADR-027, ADR-030, ADR-033, ADR-034, ADR-036, ADR-042]
 ---
 
 # Argo CD hub-and-spoke, cluster add-ons and Argo CD as default CD engine
+
+> Superseded 2026-12-15 by [ADR-045](ADR-045-argocd-gitops-delivery.md)
+> (issue #118): the platform team installs Argo CD and the ApplicationSet; the
+> Console only writes Git and reads status. Hub/spoke, add-ons, the catalog
+> and the Harbor mirror are removed. Kept as history.
 
 Approved scope: [issue #74](https://github.com/pr3s3nt/poc/issues/74), user
 conversation 2026-12-08. This record adds a second implementation of the
@@ -143,7 +149,7 @@ manifest artifact), Traefik chart 43.1.0 / v3.8.0 (requires Gateway API),
 Vault Secrets Operator chart 1.6.2, CloudNativePG chart 0.29.2 / operator
 1.30.2 and metrics-server chart 3.14.0 / v0.9.0. Charts and manifest files are
 packaged deterministically from SHA-256-checked release files by
-`mirror-catalog` ([runbook](../../operations/harbor-mirror.md)), so the catalog
+`mirror-catalog` (runbook removed by ADR-045), so the catalog
 pins their OCI digests too.
 
 Values the catalog fixes:

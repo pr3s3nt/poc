@@ -9,7 +9,9 @@ related: [ADR-012, ADR-030, ADR-036, ADR-040, UC-06, UC-12]
 # ADR-042 — Một Fleet bundle mỗi Environment, secret theo version
 
 Status: Accepted — 2026-11-10, người dùng duyệt nội dung issue #67 và cho phép
-làm liên tục tới nghiệm thu.
+làm liên tục tới nghiệm thu. Quyết định 5 (unit `migrate`, bước chuẩn bị secret
+cho Job, quy tắc rollback của `migrate`) được thay bởi
+[ADR-045](ADR-045-argocd-gitops-delivery.md) §5 ngày 2026-12-15.
 
 ## Bối cảnh
 
@@ -54,7 +56,10 @@ gốc độ phức tạp của recovery ở issue #48 và #55.
 4. **Một Environment là một Fleet bundle.** Mọi workload của Environment nằm
    trong unit `app` tại `<root>/<env>/app/`. Một lần Deploy batch publish đúng một
    commit cho `app`. Mỗi unit giữ metadata riêng tại `metadata/<env>/app/`.
-5. **Job tách bundle riêng.** Job do template sinh nằm trong unit `migrate` tại
+5. **Job tách bundle riêng.** *(Thay bởi ADR-045 §5, 2026-12-15: template không
+   còn sinh Job; migrate chạy bằng init container của workload, lõi từ chối Job,
+   unit `migrate` cũ được gỡ sau lần release thành công kế tiếp. Nội dung dưới
+   đây là lịch sử.)* Job do template sinh nằm trong unit `migrate` tại
    `<root>/<env>/migrate/`. Unit này chỉ publish khi lần Deploy thay đổi Job.
    Orchestrator publish `migrate`, tự chờ mọi Job `Complete`, rồi mới publish
    `app`. Không dùng Fleet `dependsOn`: với Fleet v0.15.2 và cli-utils v0.37.2,

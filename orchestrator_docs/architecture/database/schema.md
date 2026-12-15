@@ -1168,7 +1168,21 @@ references, default DIRECT, immutable revisions, original credential pins,
 publication deduplication, observer fencing and restart checkpoint integrity.
 Only fresh baseline setup changes; retained installations are never reset here.
 
-## Argo CD hub-and-spoke — ADR-044 (schema version 13)
+## Argo CD GitOps — ADR-045 (schema version 14)
+
+[ADR-045](../decisions/ADR-045-argocd-gitops-delivery.md) removes hub/spoke,
+add-ons and the internal registry. Versioned migration
+`014-drop-argocd-cluster-setup.sql` drops `cluster_operations`,
+`cluster_addons`, `argocd_spokes`, `argocd_hubs` and
+`platform_registry_settings` (no data is migrated: the rows only described
+platform-installed Argo CD objects, which the Console no longer manages). A
+Harbor robot credential saved under ADR-044 stays unreferenced in the private
+credential store; it is never read again (accepted 2026-12-15, test data only). Argo CD bindings
+keep using `delivery_bindings` with provider kind `argocd`; their configuration
+is nonsecret (`argocdNamespace`, `cluster.<accountKey>`). The version 13
+section below is history.
+
+## Argo CD hub-and-spoke — ADR-044 (schema version 13, removed in 14)
 
 Designed for [ADR-044](../decisions/ADR-044-argocd-hub-and-spoke.md) and
 [UC-19](../../usecase/UC-19/specification.md); added by versioned migration
