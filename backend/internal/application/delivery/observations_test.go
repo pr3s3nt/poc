@@ -22,7 +22,7 @@ func TestReadOnlyObservationUsesAdmittedReceiptAndStoredReadsDoNotPoll(t *testin
 	repo := c.Store.(persistence.DeliveryObservationRepository)
 	c.collectObservations(context.Background(), repo, "observer")
 	rows, _, err := c.StoredObservations(context.Background(), req.OrganizationKey, req.ApplicationKey, req.Environment.Key, "", 50)
-	if err != nil || len(rows) != 3 {
+	if err != nil || len(rows) != 2 {
 		t.Fatal("observations missing", len(rows), err)
 	}
 	for _, row := range rows {

@@ -56,19 +56,8 @@ func PackageUnit(intent port.Intent, manifests []execution.Manifest) (Package, e
 				return Package{}, domain.ErrUnsupported
 			}
 		}
-		if intent.Revision.Phase == domain.Job && m.Kind != "Job" {
-			return Package{}, ErrConfig
-		}
-		if intent.Revision.Phase != domain.Job && m.Kind == "Job" {
-			return Package{}, ErrConfig
-		}
-		if m.Kind == "Job" {
-			spec, _ := m.Object["spec"].(map[string]any)
-			if _, ttl := spec["ttlSecondsAfterFinished"]; ttl {
-				// A controller could recreate a TTL-deleted Job before our first
-				// completion observation. No TTL support is advertised for this pin.
-				return Package{}, domain.ErrUnsupported
-			}
+		if intent.Revision.Phase == domain.Job || m.Kind == "Job" {
+			return Package{}, domain.ErrJobUnsupported
 		}
 		if intent.Revision.Selection.SelfHeal && (m.Kind == "PersistentVolumeClaim" || !knownContinuous(m.Kind)) {
 			return Package{}, domain.ErrUnsupported
@@ -134,7 +123,7 @@ func PackageUnit(intent port.Intent, manifests []execution.Manifest) (Package, e
 	if len(objects) == 0 {
 		return Package{}, ErrConfig
 	}
-	fleet := map[string]any{"defaultNamespace": cfg.ReleaseNamespace, "deleteNamespace": false, "keepResources": false, "correctDrift": map[string]any{"enabled": intent.Revision.Selection.SelfHeal, "force": false}, "serviceAccount": cfg.ServiceAccount, "helm": map[string]any{"releaseName": name, "takeOwnership": false, "force": false, "atomic": false, "waitForJobs": intent.Revision.Phase == domain.Job, "timeoutSeconds": helmTimeout(intent)}}
+	fleet := map[string]any{"defaultNamespace": cfg.ReleaseNamespace, "deleteNamespace": false, "keepResources": false, "correctDrift": map[string]any{"enabled": intent.Revision.Selection.SelfHeal, "force": false}, "serviceAccount": cfg.ServiceAccount, "helm": map[string]any{"releaseName": name, "takeOwnership": false, "force": false, "atomic": false, "timeoutSeconds": helmTimeout(intent)}}
 	if cfg.ApplicationID != "" {
 		fleet["labels"] = ownerLabels(intent, name)
 	}

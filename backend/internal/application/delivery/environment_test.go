@@ -12,6 +12,7 @@ import (
 	domain "orchestrator/internal/domain/delivery"
 	port "orchestrator/internal/ports/delivery"
 	"orchestrator/internal/ports/execution"
+	"orchestrator/internal/ports/persistence"
 )
 
 // recordingProvider records every submitted unit payload and can report a
@@ -168,41 +169,6 @@ func TestEnvironmentReleaseMergesWorkloadsAndKeepsLastSuccessfulSecret(t *testin
 	}
 }
 
-func TestEnvironmentReleaseRunsChangedJobsFirstAndOnlyOnce(t *testing.T) {
-	c, p, ctx, req := environmentFixture(t)
-	req.ReleaseID, req.Workloads = "r1", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:1", 0, "migrate")}
-	if err := c.DeployEnvironment(ctx, req); err != nil {
-		t.Fatal(err)
-	}
-	if len(p.submitted) != 2 || p.submitted[0].unit != domain.EnvironmentMigrateUnit || p.submitted[0].phase != domain.Job || p.submitted[1].unit != domain.EnvironmentAppUnit {
-		t.Fatalf("order = %+v", p.submitted)
-	}
-	jobs := names(p.submitted[0].objects)
-	if len(jobs) != 1 || !strings.HasPrefix(jobs[0], "Job/backend-migrate-") || len(jobs[0]) != len("Job/backend-migrate-")+8 {
-		t.Fatalf("job = %v", jobs)
-	}
-	for _, name := range names(p.submitted[1].objects) {
-		if strings.HasPrefix(name, "Job/") {
-			t.Fatal("Job in app unit")
-		}
-	}
-	// Same Job content, new image: the migrate unit is not published again.
-	req.ReleaseID, req.Workloads = "r2", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:2", 0, "migrate")}
-	if err := c.DeployEnvironment(ctx, req); err != nil {
-		t.Fatal(err)
-	}
-	if len(p.submitted) != 3 || p.submitted[2].unit != domain.EnvironmentAppUnit {
-		t.Fatalf("unchanged Job republished: %+v", p.submitted)
-	}
-	// A changed Job is a new object with a new name.
-	req.ReleaseID, req.Workloads = "r3", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:2", 0, "migrate-2")}
-	if err := c.DeployEnvironment(ctx, req); err != nil {
-		t.Fatal(err)
-	}
-	if len(p.submitted) != 5 || p.submitted[3].unit != domain.EnvironmentMigrateUnit || names(p.submitted[3].objects)[0] == jobs[0] {
-		t.Fatalf("changed Job = %+v", p.submitted[3:])
-	}
-}
 
 func TestEnvironmentReleaseNamesTheFailingWorkload(t *testing.T) {
 	c, p, ctx, req := environmentFixture(t)
@@ -244,100 +210,57 @@ func TestEnvironmentBundleIsNotUsedWhileLegacyUnitsAreActive(t *testing.T) {
 	}
 }
 
-func TestEnvironmentReleasePublishesMissingJobSecretsBeforeTheJob(t *testing.T) {
+
+
+
+
+// ADR-045 §5: Job manifests are refused before any write.
+func TestEnvironmentReleaseRefusesJobs(t *testing.T) {
 	c, p, ctx, req := environmentFixture(t)
-	req.ReleaseID, req.Workloads = "r1", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:1", 1, "migrate"), "worker": workloadManifests("worker", "w:1", 0, "")}
-	if err := c.DeployEnvironment(ctx, req); err != nil {
-		t.Fatal(err)
+	req.ReleaseID, req.Workloads = "r1", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:1", 0, "migrate")}
+	if err := c.DeployEnvironment(ctx, req); !errors.Is(err, domain.ErrJobUnsupported) {
+		t.Fatalf("Job accepted: %v", err)
 	}
-	if len(p.submitted) != 3 || p.submitted[0].unit != domain.EnvironmentAppUnit || p.submitted[1].unit != domain.EnvironmentMigrateUnit || p.submitted[2].unit != domain.EnvironmentAppUnit {
-		t.Fatalf("order = %+v", p.submitted)
-	}
-	if got := strings.Join(names(p.submitted[0].objects), " "); got != "VaultConnection/orch-vault-1 VaultStaticSecret/backend-config-v1" {
-		t.Fatalf("secret preparation = %s", got)
-	}
-	if got := strings.Join(names(p.submitted[2].objects), " "); got != "Deployment/backend Deployment/worker VaultConnection/orch-vault-1 VaultStaticSecret/backend-config-v1" {
-		t.Fatalf("final app = %s", got)
-	}
-	// A new secret version for a changed Job is prepared again; the running
-	// version stays declared until the final release.
-	req.ReleaseID, req.Workloads = "r2", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:1", 2, "migrate")}
-	if err := c.DeployEnvironment(ctx, req); err != nil {
-		t.Fatal(err)
-	}
-	if len(p.submitted) != 6 || p.submitted[3].unit != domain.EnvironmentAppUnit || p.submitted[4].unit != domain.EnvironmentMigrateUnit {
-		t.Fatalf("order = %+v", p.submitted[3:])
-	}
-	if got := strings.Join(names(p.submitted[3].objects), " "); got != "Deployment/backend Deployment/worker VaultConnection/orch-vault-1 VaultStaticSecret/backend-config-v1 VaultStaticSecret/backend-config-v2" {
-		t.Fatalf("second preparation = %s", got)
-	}
-	if got := strings.Join(names(p.submitted[5].objects), " "); got != "Deployment/backend Deployment/worker VaultConnection/orch-vault-1 VaultStaticSecret/backend-config-v1 VaultStaticSecret/backend-config-v2" {
-		t.Fatalf("final with retained secret = %s", got)
+	if len(p.submitted) != 0 {
+		t.Fatalf("submitted = %+v", p.submitted)
 	}
 }
 
-func TestSecretPreparationIsNotBlockedByAPublishedBrokenWorkload(t *testing.T) {
+// A migrate unit delivered before ADR-045 is withdrawn after the next
+// successful release, and its Jobs are removed.
+func TestEnvironmentReleaseWithdrawsALegacyMigrateUnit(t *testing.T) {
 	c, p, ctx, req := environmentFixture(t)
-	c.Deadline = time.Second
-	p.degraded = "worker"
-	req.ReleaseID, req.Workloads = "r1", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:1", 0, ""), "worker": workloadManifests("worker", "w:bad", 0, "")}
-	if err := c.DeployEnvironment(ctx, req); err == nil {
-		t.Fatal("broken worker accepted")
+	org, err := c.Store.GetOrganization(ctx, req.OrganizationKey)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// The worker stays broken; the backend now needs a new secret for its Job.
-	req.ReleaseID, req.Workloads = "r2", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:2", 1, "migrate")}
-	err := c.DeployEnvironment(ctx, req)
-	var failure *RolloutFailure
-	if !errors.As(err, &failure) || strings.Join(failure.Workloads, ",") != "worker" {
-		t.Fatalf("final failure = %v", err)
+	owner, _ := persistence.OwnerFrom(ctx)
+	b, provider, err := c.binding(ctx, req.OrganizationKey, req.Environment)
+	if err != nil {
+		t.Fatal(err)
 	}
-	units := []string{}
-	for _, s := range p.submitted[1:] {
-		units = append(units, s.unit)
+	req.ReleaseID = "legacy"
+	intent, unit := c.environmentIntent(req, org.ID, owner, b, domain.EnvironmentMigrateUnit, domain.Job)
+	jobs := []execution.Manifest{object("batch/v1", "Job", "backend-migrate-1234abcd", nil)}
+	comp, err := toComposition(map[string][]execution.Manifest{"backend": jobs})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if strings.Join(units, ",") != "app,migrate,app" {
-		t.Fatalf("units after the broken release = %v", units)
+	if err := c.runEnvironmentUnit(ctx, provider, intent, unit, nil, jobs, comp); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestRollbackReleaseKeepsTheMigrateUnit(t *testing.T) {
-	c, p, ctx, req := environmentFixture(t)
-	req.ReleaseID, req.Workloads = "r1", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:2", 0, "migrate-2")}
+	req.ReleaseID, req.Workloads = "r1", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:1", 0, "")}
 	if err := c.DeployEnvironment(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	req.ReleaseID, req.KeepJobs = "rollback", true
-	req.Workloads = map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:1", 0, "migrate-1")}
-	if err := c.DeployEnvironment(ctx, req); err != nil {
+	if len(p.removed) != 1 || p.removed[0] != domain.Job {
+		t.Fatalf("removed = %v", p.removed)
+	}
+	executions, err := c.Store.ListDeliveryExecutions(ctx, org.ID, req.Environment.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	last := p.submitted[len(p.submitted)-1]
-	if len(p.submitted) != 3 || p.submitted[2].unit != domain.EnvironmentAppUnit || last.objects[1]["spec"].(map[string]any)["image"] != "b:1" {
-		t.Fatalf("rollback submissions = %+v", p.submitted)
-	}
-}
-
-func TestSecretPreparationIsNotTheLastSuccessfulRelease(t *testing.T) {
-	c, p, ctx, req := environmentFixture(t)
-	c.Deadline = time.Second
-	req.ReleaseID, req.Workloads = "r1", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:1", 1, "migrate"), "worker": workloadManifests("worker", "w:1", 0, "")}
-	if err := c.DeployEnvironment(ctx, req); err != nil {
-		t.Fatal(err)
-	}
-	// v2 is prepared, then the final release fails.
-	p.degraded = "worker"
-	req.ReleaseID, req.Workloads = "r2", map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:1", 2, "migrate"), "worker": workloadManifests("worker", "w:bad", 0, "")}
-	if err := c.DeployEnvironment(ctx, req); err == nil {
-		t.Fatal("broken worker accepted")
-	}
-	// Rolling back to v1 keeps no v2: the preparation is not a release.
-	p.degraded = ""
-	req.ReleaseID, req.KeepJobs = "rollback", true
-	req.Workloads = map[string][]execution.Manifest{"backend": workloadManifests("backend", "b:1", 1, "migrate"), "worker": workloadManifests("worker", "w:1", 0, "")}
-	if err := c.DeployEnvironment(ctx, req); err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Join(names(p.submitted[len(p.submitted)-1].objects), " "); got != "Deployment/backend Deployment/worker VaultConnection/orch-vault-1 VaultStaticSecret/backend-config-v1" {
-		t.Fatalf("rollback = %s", got)
+	if active, err := activeExecutions(executions, domain.EnvironmentWorkload); err != nil || len(active) != 1 || active[0].Revision.Scope.UnitKey != domain.EnvironmentAppUnit {
+		t.Fatalf("active = %+v, %v", active, err)
 	}
 }

@@ -27,13 +27,13 @@ resources:
   - resources/service.tpl
   - resources/httproute.tpl
   - resources/identity.tpl
-  - resources/migrate.tpl
 patches:
   - patches/deployment.tpl
   - patches/service.tpl
   - patches/execution.tpl
   - patches/container-lifecycle.tpl
   - patches/runtime-policy.tpl
+  - patches/migrate.tpl
 workloadTemplates:
   - id: frontend
     version: 1.2.0
@@ -104,14 +104,14 @@ workloadTemplates:
             requests: {cpu: 200m, memory: 256Mi}
           execution: {revisionHistoryLimit: 10}
   - id: backend-migrate
-    version: 1.2.0
+    version: 1.3.0
     kind: Deployment
     labels:
       vi: Backend API có migrate
       en: Backend API with migration
     descriptions:
-      vi: Chạy Job migrate bằng image của container chính trước khi cập nhật ứng dụng.
-      en: Runs a migration Job with the main container image before the application rolls out.
+      vi: Chạy migrate bằng init container cùng image với container chính trước khi ứng dụng khởi động.
+      en: Runs the migration as an init container with the main container image before the application starts.
     inputsSchema:
       type: object
       additionalProperties: false

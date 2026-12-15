@@ -62,7 +62,7 @@ func TestTransferPreviewRequiresEveryCurrentWorkloadAndShowsOnlySafeSourceFacts(
 		t.Fatal(err)
 	}
 	units, err := TransferPreview(ctx, c.Store, req.OrganizationKey, req.Environment, []string{"app"})
-	if err != nil || len(units) != 3 {
+	if err != nil || len(units) != 2 {
 		t.Fatal("phase inventory missing", err)
 	}
 	for _, unit := range units {

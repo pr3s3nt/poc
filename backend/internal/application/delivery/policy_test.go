@@ -74,7 +74,7 @@ func TestPolicyUpdateReusesAdmittedBusinessArtifactsAndCompletedJob(t *testing.T
 		t.Fatal(err)
 	}
 	after, _ := json.Marshal(provider.live)
-	if string(before) != string(after) || provider.jobs != 1 || provider.released != 0 || provider.adopted != 0 {
+	if string(before) != string(after) || provider.jobs != 0 || provider.released != 0 || provider.adopted != 0 {
 		t.Fatal("policy changed identities, replayed Job or transferred ownership")
 	}
 	applied, err := c.Store.GetEnvironment(policyCtx, env.ApplicationKey, env.Key)

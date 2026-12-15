@@ -56,7 +56,7 @@ func TestWorkloadRemovalUsesItsAllocatedApplicationRepository(t *testing.T) {
 	if err := c.RemoveWorkload(ctx, req.OrganizationKey, req.Environment.ID, req.WorkloadID); err != nil {
 		t.Fatal("remove must reuse application binding", err)
 	}
-	if len(p.removed) != 3 || host.calls != 1 {
+	if len(p.removed) != 2 || host.calls != 1 {
 		t.Fatalf("phases=%v repository allocations=%d", p.removed, host.calls)
 	}
 }

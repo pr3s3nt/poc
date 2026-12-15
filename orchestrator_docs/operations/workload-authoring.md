@@ -44,7 +44,7 @@ Lệnh migrate của ứng dụng phải:
 - tương thích ngược: Pod cũ còn chạy trên schema mới khi rolling update, và bản
   cũ phải khởi động được trên schema mới hơn sau Rollback.
 
-Workload không được khai báo object `Job`; Preview từ chối với `JOB_UNSUPPORTED`.
+Template không được sinh object `Job`; Deploy từ chối với `JOB_UNSUPPORTED`.
 CronJob vẫn dùng được.
 Không thấy mẫu này thì Environment đang ghim revision Definition cũ.
 

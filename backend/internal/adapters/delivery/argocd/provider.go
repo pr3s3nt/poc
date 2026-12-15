@@ -606,35 +606,6 @@ func (p *Provider) remove(ctx context.Context, i port.Intent, objects []port.App
 	return nil
 }
 
-// SameExecution compares the acknowledged Job set with a proposed one.
-func (p *Provider) SameExecution(_ context.Context, raw []byte, proposed []execution.Manifest) (bool, error) {
-	var pkg Package
-	if json.Unmarshal(raw, &pkg) != nil || len(pkg.Bodies) == 0 {
-		return false, domain.ErrInvalid
-	}
-	var prior, next []map[string]any
-	for _, b := range pkg.Bodies {
-		if b["kind"] != "Job" {
-			return false, domain.ErrInvalid
-		}
-		prior = append(prior, b)
-	}
-	for _, m := range proposed {
-		if m.Kind != "Job" {
-			return false, domain.ErrInvalid
-		}
-		b, err := json.Marshal(m.Object)
-		if err != nil {
-			return false, err
-		}
-		var obj map[string]any
-		if json.Unmarshal(b, &obj) != nil {
-			return false, domain.ErrInvalid
-		}
-		next = append(next, obj)
-	}
-	return artifact.SameExecution(prior, next)
-}
 
 // ExportArtifact returns the admitted objects without delivery provenance.
 func (p *Provider) ExportArtifact(_ context.Context, raw []byte) ([]execution.Manifest, error) {

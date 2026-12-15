@@ -29,7 +29,8 @@ Diagrams: [sequence](sequence.puml) ([PNG](sequence.png)), [VOPC](vopc.puml) ([P
    the Git writer. The sample ApplicationSet is rendered from the binding's
    nonsecret repository policy and namespace.
 2. DEL-01: Preview resolves the placement's target account and refuses an
-   unmapped account or a `Job` manifest before any write.
+   unmapped account. Deploy refuses a rendered `Job` before the first delivery
+   write.
 3. DEL-02: For each phase the coordinator calls `Prepare`/`Submit`. `Submit`
    publishes the Environment file when it differs, then the unit tree, under the
    repository lease and the Environment fence; the receipt stores commit,

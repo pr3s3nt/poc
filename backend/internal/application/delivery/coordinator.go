@@ -194,10 +194,11 @@ func (c *Coordinator) Deploy(ctx context.Context, req DeployRequest) error {
 		if m.Secret || (m.Kind == "Secret" && !execution.PublicCertificateSecret(m.Object)) {
 			return domain.ErrUnsupported
 		}
+		if m.Kind == "Job" {
+			return domain.ErrJobUnsupported
+		}
 		phase := domain.Prerequisite
 		switch m.Kind {
-		case "Job":
-			phase = domain.Job
 		case "Deployment", "StatefulSet", "DaemonSet", "HorizontalPodAutoscaler":
 			// Keep an autoscaler with its rollout target so the provider can
 			// admit one replica owner and preserve delegation during upgrades.
@@ -224,7 +225,7 @@ func (c *Coordinator) Deploy(ctx context.Context, req DeployRequest) error {
 		return domain.ErrInvalid
 	}
 	// Validate the complete proposed artifact locally before the first external
-	// write, including a phase whose prior completion will later be reused.
+	// write.
 	for phase, manifests := range phases {
 		intent, _ := phaseIntent(req, org.ID, owner, b, phase)
 		if _, err := provider.Prepare(ctx, intent, manifests); err != nil {
@@ -240,28 +241,6 @@ func (c *Coordinator) Deploy(ctx context.Context, req DeployRequest) error {
 		persistence.MarkHold(ctx)
 		return err
 	}
-	reuseJob := false
-	for _, previous := range active {
-		if previous.Revision.Phase != domain.Job || len(phases[domain.Job]) == 0 {
-			continue
-		}
-		policy, ok := provider.(port.ImmutableExecution)
-		if !ok {
-			return domain.ErrUnsupported
-		}
-		raw, err := c.providerArtifact(ctx, previous)
-		if err != nil {
-			return err
-		}
-		same, err := policy.SameExecution(ctx, raw, phases[domain.Job])
-		if err != nil {
-			return err
-		}
-		if !same {
-			return domain.ErrUnsupported
-		}
-		reuseJob = true
-	}
 	// A phase absent from the new complete artifact still has a live controller.
 	// Retire it with the same retained/UID protocol as workload removal.
 	for _, previous := range active {
@@ -271,12 +250,9 @@ func (c *Coordinator) Deploy(ctx context.Context, req DeployRequest) error {
 			}
 		}
 	}
-	for _, phase := range []domain.Phase{domain.Prerequisite, domain.Job, domain.Rollout, domain.Route} {
+	for _, phase := range []domain.Phase{domain.Prerequisite, domain.Rollout, domain.Route} {
 		manifests := phases[phase]
 		if len(manifests) == 0 {
-			continue
-		}
-		if phase == domain.Job && reuseJob {
 			continue
 		}
 		intent, unit := phaseIntent(req, org.ID, owner, b, phase)
@@ -334,9 +310,6 @@ func publishedFailure(executions []persistence.DeliveryExecution, unit string, a
 
 func phaseIntent(req DeployRequest, orgID string, owner persistence.Owner, b domain.BindingVersion, phase domain.Phase) (port.Intent, string) {
 	selection := req.Environment.DesiredDelivery.Effective()
-	if phase == domain.Job {
-		selection.SelfHeal = false
-	}
 	scope := domain.Scope{OrganizationID: orgID, EnvironmentID: req.Environment.ID, TargetGeneration: req.Environment.TargetGeneration, Epoch: req.Environment.DeliveryEpoch, UnitKey: req.WorkloadID + "/" + string(phase)}
 	unit := stableID("delivery-unit", scope.OrganizationID, scope.EnvironmentID, fmt.Sprint(scope.TargetGeneration), fmt.Sprint(scope.Epoch), scope.UnitKey)
 	revision := domain.Revision{ID: stableID("delivery-revision", owner.OperationID, req.DeploymentID, unit), Scope: scope, Phase: phase, Selection: selection, PayloadDigest: strings.Repeat("0", 64), ArtifactRef: "preparing"}

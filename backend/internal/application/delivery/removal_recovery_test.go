@@ -70,7 +70,7 @@ func TestRemovalRecoveryRetainsOriginalUIDProofAndNeverSubmits(t *testing.T) {
 	if err := c.RemoveWorkload(ctx, req.OrganizationKey, req.Environment.ID, req.WorkloadID); err != nil {
 		t.Fatal(err)
 	}
-	if len(p.live) != 0 || len(p.order) != submitted || p.jobs != 1 {
+	if len(p.live) != 0 || len(p.order) != submitted || p.jobs != 0 {
 		t.Fatal("removal recovery replayed Submit/Job or left owned resources")
 	}
 }

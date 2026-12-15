@@ -41,9 +41,14 @@ func main() {
 		log.Fatalf("backend: %v", err)
 	}
 	log.Print("backend: schema is ready")
-	// "migrate" only prepares the schema and exits: the pre-rollout Job of a
-	// render bundle (ADR-024) runs it before the backend Deployment.
+	// "migrate" only prepares the schema and exits: the "migrate" init
+	// container of the template runs it before the backend starts (ADR-045
+	// §5). ACCEPTANCE_MIGRATE_FAIL makes it fail after the schema step, to
+	// prove that a failed migration stops the rollout.
 	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		if os.Getenv("ACCEPTANCE_MIGRATE_FAIL") != "" {
+			log.Fatal("backend: migration failed (ACCEPTANCE_MIGRATE_FAIL is set)")
+		}
 		return
 	}
 

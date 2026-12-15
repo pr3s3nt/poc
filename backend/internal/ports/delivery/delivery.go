@@ -171,12 +171,6 @@ type PendingPrune interface {
 	PrunePendingReleasedObjects(context.Context, Intent, Receipt, []AppliedObject) (bool, error)
 }
 
-// ImmutableExecution compares the private acknowledged execution artifact with
-// a proposed Job set without contacting a controller. An equal set reuses its
-// completion receipt; a different set requires explicit removal/new identity.
-type ImmutableExecution interface {
-	SameExecution(context.Context, []byte, []execution.Manifest) (bool, error)
-}
 
 // ArtifactExporter reads only the encrypted, admitted artifact supplied by the
 // coordinator. Transfer must not rerender a template or infer intent from live

@@ -36,9 +36,10 @@ read-only code block of the sample and a **Sao chép** button. One line of help:
 
 ## Deployment progress and errors
 
-Unchanged screens (UC-06). Reason codes `ARGOCD_APPLICATION_MISSING`,
-`ARGOCD_SYNC_FAILED`, `ARGOCD_CLUSTER_UNMAPPED` and `JOB_UNSUPPORTED` have
-Vietnamese messages; Argo CD's own message is shown as detail.
+Unchanged screens (UC-06). Preview code `ARGOCD_CLUSTER_UNMAPPED` and
+deployment failure code `JOB_UNSUPPORTED` have Vietnamese messages. Argo CD
+delivery failures (`ARGOCD_APPLICATION_MISSING`, `ARGOCD_SYNC_FAILED`) are
+delivery observation reasons shown in the deployment progress.
 
 ## Removed
 

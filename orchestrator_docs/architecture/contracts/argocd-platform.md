@@ -39,7 +39,7 @@ Capabilities: `exactRevision`, `driftDetection`, `phasedDelivery`,
 
 ## Environment file
 
-Path `.orchestrator/environments/<env>.json` on the repository branch, JSON
+Path `argocd/<env>/application.json` on the repository branch, JSON
 with sorted keys and a trailing newline:
 
 ```json
@@ -70,12 +70,12 @@ spec:
                 tokenRef: {secretName: orchestrator-scm, key: token}
               filters:
                 - repositoryMatch: ^<repositoryPrefix>
-                  pathsExist: [.orchestrator/environments]
+                  pathsExist: [argocd]
           - git:
               repoURL: "{{ .url }}"
               revision: "{{ .branch }}"
               files:
-                - path: .orchestrator/environments/*.json
+                - path: argocd/*/application.json
   template:
     metadata:
       name: "{{ .application }}"
@@ -105,7 +105,7 @@ The `api` line is omitted for `https://api.github.com`.
 | `ARGOCD_READ_FAILED` | Verification | Applications in the namespace cannot be listed with the Argo CD account |
 | `GIT_CA_UNSUPPORTED` | Verification | Private Git CA not supported |
 | `ARGOCD_CLUSTER_UNMAPPED` | Preview | The placement's target account has no Argo CD cluster name |
-| `JOB_UNSUPPORTED` | Preview, Deploy | A manifest has kind `Job` (all providers) |
+| `JOB_UNSUPPORTED` | Deploy (`failureCode`) | A rendered manifest has kind `Job` (all providers); refused before delivery writes |
 | `ARGOCD_APPLICATION_MISSING` | Delivery | No Application `<repo>-<env>` yet |
 | `ARGOCD_SYNC_FAILED` | Delivery | Application condition error or failed sync after the submit |
 | `ARGOCD_FORBIDDEN` | Delivery | Sync failed with a permission error (AppProject or cluster RBAC) |

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	catalogapp "orchestrator/internal/application/catalogrelease"
 	deliveryapp "orchestrator/internal/application/delivery"
+	deliverydomain "orchestrator/internal/domain/delivery"
 
 	"orchestrator/internal/application/deploymentreview"
 	"orchestrator/internal/application/target"
@@ -32,12 +33,15 @@ const (
 	// Environment is released so the user can fix the input and deploy again.
 	FailureRolloutDegraded = "the workload was delivered but its rollout is failing (for example containers crash or cannot start); check the workload logs, fix the configuration and deploy again"
 	FailureRolloutNotReady = "the workload was delivered but did not become ready before the readiness deadline; check the workload logs, fix the configuration and deploy again"
+	// ADR-045 §5: a template rendered a Job; migrations run as init containers.
+	FailureJobUnsupported = "the workload template renders a Job, which is no longer delivered; select a template version that runs migrations as an init container and deploy again"
 )
 
 // Codes of safe summaries the Console localizes (UC-06 CD-10).
 const (
 	FailureCodeRolloutDegraded = "ROLLOUT_DEGRADED"
 	FailureCodeRolloutNotReady = "ROLLOUT_NOT_READY"
+	FailureCodeJobUnsupported  = "JOB_UNSUPPORTED"
 )
 
 // FailureCode returns the code of a known safe summary, or "".
@@ -47,6 +51,8 @@ func FailureCode(reason string) string {
 		return FailureCodeRolloutDegraded
 	case FailureRolloutNotReady:
 		return FailureCodeRolloutNotReady
+	case FailureJobUnsupported:
+		return FailureCodeJobUnsupported
 	}
 	return ""
 }
@@ -60,7 +66,7 @@ const FailureLegacy = "deployment failed; its recorded diagnostic is not shown. 
 // empty) and FailureLegacy otherwise.
 func SafeFailureReason(reason string) string {
 	switch reason {
-	case "", FailureTargetChange, FailureStale, FailureRuntime, FailureNotFound, FailureRolloutDegraded, FailureRolloutNotReady:
+	case "", FailureTargetChange, FailureStale, FailureRuntime, FailureNotFound, FailureRolloutDegraded, FailureRolloutNotReady, FailureJobUnsupported:
 		return reason
 	}
 	if planning.IsPublicMessage(reason) {
@@ -82,6 +88,8 @@ func PublicFailure(err error) string {
 		return FailureRolloutDegraded
 	case errors.Is(err, deliveryapp.ErrRolloutNotReady):
 		return FailureRolloutNotReady
+	case errors.Is(err, deliverydomain.ErrJobUnsupported):
+		return FailureJobUnsupported
 	}
 	if message, ok := planning.PublicMessage(err); ok {
 		return message

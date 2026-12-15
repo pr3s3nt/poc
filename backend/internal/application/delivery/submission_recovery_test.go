@@ -124,7 +124,7 @@ func TestTransferRecoveryFinishesReceiptedHealingWithoutRepeatingAdoption(t *tes
 		t.Fatal(err)
 	}
 	after, _ := json.Marshal(p.live)
-	if p.adopted != adopted || len(p.order) != submitted || p.jobs != 1 || string(before) != string(after) || p.recoveries != 1 {
+	if p.adopted != adopted || len(p.order) != submitted || p.jobs != 0 || string(before) != string(after) || p.recoveries != 1 {
 		t.Fatal("healing recovery repeated effects or changed identities", p.adopted, adopted, len(p.order), submitted, p.jobs, p.recoveries, string(before) == string(after))
 	}
 	applied, err := c.Store.GetEnvironment(ctx, req.ApplicationKey, env.Key)
@@ -186,7 +186,7 @@ func TestReceiptedSubmissionRecoveryObservesWithoutReplayOrJobRerun(t *testing.T
 		t.Fatal(err)
 	}
 	after, _ := json.Marshal(p.live)
-	if p.recoveries != 1 || len(p.order) != submitted || p.jobs != 1 || string(before) != string(after) {
+	if p.recoveries != 1 || len(p.order) != submitted || p.jobs != 0 || string(before) != string(after) {
 		t.Fatal("recovery replayed mutation or changed UID")
 	}
 	if err := c.Activate(recovery, req.ApplicationKey, req.Environment); err != nil {
@@ -290,7 +290,7 @@ func TestSubmissionRecoveryReconstructsLostReceiptWithoutReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, _ := json.Marshal(p.live)
-	if p.receiptReads != 1 || p.recoveries != 1 || len(p.order) != submitted || p.jobs != 1 || string(before) != string(after) {
+	if p.receiptReads != 1 || p.recoveries != 1 || len(p.order) != submitted || p.jobs != 0 || string(before) != string(after) {
 		t.Fatal("receipt recovery replayed submission or changed native identity")
 	}
 }

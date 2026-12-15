@@ -8,17 +8,17 @@ import (
 	"orchestrator/internal/renderengine"
 )
 
-// The standard backend-migrate template adds one migration Job running the
-// first container with the template's migrateArgs (ADR-042); other templates
-// render no Job.
-func TestStandardMigrateTemplateRendersMigrationJob(t *testing.T) {
+// The standard backend-migrate template adds an init container "migrate" to
+// the Deployment running the first app container with migrateArgs (ADR-045
+// §5); no template renders a Job.
+func TestStandardMigrateTemplateRendersMigrationInitContainer(t *testing.T) {
 	files := readBundle(t, standardDir)
 	bundle, err := renderengine.Validate(files)
 	if err != nil {
 		t.Fatal(err)
 	}
 	renderer, selections := gitRenderer(t, map[string]map[string][]byte{"standard": files})
-	jobs := func(id string) []map[string]any {
+	deployment := func(id string) map[string]any {
 		t.Helper()
 		req := gitRequest(selections["standard"])
 		main := req.Module.Spec.Containers["main"]
@@ -38,36 +38,36 @@ func TestStandardMigrateTemplateRendersMigrationJob(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := []map[string]any{}
+		var out map[string]any
 		for _, m := range manifests {
 			if m.Kind == "Job" {
-				if m.Name != req.WorkloadID+"-migrate" || m.APIVersion != "batch/v1" {
-					t.Fatalf("job identity %s %s", m.APIVersion, m.Name)
-				}
-				out = append(out, m.Object)
+				t.Fatalf("template %s rendered a Job", id)
 			}
+			if m.Kind == "Deployment" {
+				out = m.Object
+			}
+		}
+		if out == nil {
+			t.Fatalf("template %s rendered no Deployment", id)
 		}
 		return out
 	}
-	if got := jobs("backend"); len(got) != 0 {
-		t.Fatalf("backend template rendered a Job: %v", got)
+	pod := object(object(object(deployment("backend")["spec"])["template"])["spec"])
+	if len(list(pod["initContainers"])) != 0 {
+		t.Fatalf("backend template has init containers: %v", pod["initContainers"])
 	}
-	got := jobs("backend-migrate")
-	if len(got) != 1 {
-		t.Fatalf("migrate template jobs = %v", got)
+	pod = object(object(object(deployment("backend-migrate")["spec"])["template"])["spec"])
+	init := list(pod["initContainers"])
+	if len(init) != 1 {
+		t.Fatalf("migrate init containers = %v", init)
 	}
-	pod := object(object(object(got[0]["spec"])["template"])["spec"])
-	containers := list(pod["containers"])
-	if pod["restartPolicy"] != "Never" || len(containers) != 1 {
-		t.Fatalf("job pod = %v", pod)
-	}
-	c := object(containers[0])
+	c := object(init[0])
+	app := object(list(pod["containers"])[0])
 	args := list(c["args"])
-	if len(args) != 1 || args[0] != "migrate" || c["readinessProbe"] != nil || c["ports"] != nil {
-		t.Fatalf("job container = %v", c)
+	if c["name"] != "migrate" || c["image"] != app["image"] || len(args) != 1 || args[0] != "migrate" || c["readinessProbe"] != nil || c["ports"] != nil || c["restartPolicy"] != nil {
+		t.Fatalf("migrate init container = %v", c)
 	}
-	labels := object(object(got[0]["metadata"])["labels"])
-	if labels["orchestrator.io/workload"] == nil {
-		t.Fatalf("job is not owned by the workload: %v", labels)
+	if c["securityContext"] == nil {
+		t.Fatalf("migrate init container has no security context: %v", c)
 	}
 }

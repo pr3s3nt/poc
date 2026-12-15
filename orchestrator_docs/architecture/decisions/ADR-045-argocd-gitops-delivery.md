@@ -41,7 +41,7 @@ The per-application repository and publication rules of
 configured branch:
 
 ```text
-.orchestrator/environments/<env>.json   Environment file (nonsecret)
+argocd/<env>/application.json           Environment file (nonsecret)
 environments/<env>/app/...              Environment bundle (ADR-042)
 environments/<env>/routes/<name>/route/ route unit
 environments/<env>/<workload>/<phase>/  per-workload units
@@ -49,7 +49,8 @@ environments/<env>/<workload>/<phase>/  per-workload units
 
 The Environment file is
 `{"application": "<Argo CD Application name>", "cluster": "<Argo CD cluster name>", "namespace": "<namespace>", "directory": "environments/<env>"}`.
-It lives outside `environments/` so Argo CD never reads it as a manifest. The
+It lives outside `environments/` so Argo CD never reads it as a manifest, in
+its own directory because a publication replaces one directory. The
 Application name is `<repository name>-<env>`; repository names are unique per
 Git owner, so names do not collide in one Argo CD. The Console publishes the
 file before the first unit of the Environment and whenever its content changes,
@@ -59,7 +60,7 @@ and deletes it after the last unit of the Environment is withdrawn.
 
 One ApplicationSet with a matrix of the SCM provider generator (repositories of
 the Git owner whose name starts with the configured prefix) and the Git files
-generator on `.orchestrator/environments/*.json`. The template uses
+generator on `argocd/*/application.json`. The template uses
 `directory.recurse: true`, `destination.name` from the file, the Environment
 namespace, `CreateNamespace=false`, automated sync with **`prune: false`** and
 `selfHeal: true`, and the ApplicationSet uses
@@ -144,8 +145,9 @@ before the application container of every new Pod:
   rollback the old image migrates against a newer schema, so migrations **must
   be backward compatible** (expand/contract) and tolerate a newer schema.
 
-The delivery core no longer has a Job phase: Preview and Deploy refuse
-manifests of kind `Job` (`JOB_UNSUPPORTED`); `CronJob` is unchanged. The ADR-042
+The delivery core no longer has a Job phase: Deploy refuses rendered manifests
+of kind `Job` before delivery writes anything (`JOB_UNSUPPORTED`; Preview does
+not render templates, so it cannot detect them); `CronJob` is unchanged. The ADR-042
 `migrate` unit, its secret preparation step and the rollback rule for it are
 removed. An Environment that still has a delivered `migrate` unit has it
 withdrawn and its Jobs removed by UID after the next successful release.

@@ -51,9 +51,10 @@ mọi ứng dụng dùng cấu hình CD này được giao theo GitOps: Console 
 ## Main success scenario — giao ứng dụng
 
 4. **DEL-01:** Preview deploy kiểm tra tài khoản cụm đích của placement có tên
-   cụm Argo CD trong bảng ánh xạ, và manifest không có `Job`.
+   cụm Argo CD trong bảng ánh xạ. Khi deploy, manifest đã render không được có
+   `Job`; kiểm tra này chạy trước khi ghi Git.
 5. **DEL-02:** Lần đầu của Environment, hệ thống ghi file
-   `.orchestrator/environments/<env>.json` (tên Application, tên cụm, namespace,
+   `argocd/<env>/application.json` (tên Application, tên cụm, namespace,
    thư mục) vào repo deploy của ứng dụng; sau đó ghi từng phần theo thứ tự
    Prerequisite → Rollout → Route như mọi CD provider.
 6. **DEL-03:** ApplicationSet sinh Application `<repo>-<env>` cho Environment và
@@ -81,7 +82,8 @@ mọi ứng dụng dùng cấu hình CD này được giao theo GitOps: Console 
   với lý do `ARGOCD_READ_FAILED`.
 - **ERR-02:** Tài khoản cụm đích chưa có tên cụm Argo CD → Preview `BLOCKED`
   (`ARGOCD_CLUSTER_UNMAPPED`), không ghi gì.
-- **ERR-03:** Manifest có `kind: Job` → Preview `BLOCKED` (`JOB_UNSUPPORTED`).
+- **ERR-03:** Manifest đã render có `kind: Job` → Deploy lỗi `JOB_UNSUPPORTED`
+  trước khi ghi Git; Console hướng dẫn chọn template migrate bằng init container.
 - **ERR-04:** Chưa có Application cho Environment (ApplicationSet chưa áp, repo
   chưa khớp bộ lọc) → phần đang chờ với lý do `ARGOCD_APPLICATION_MISSING`; hết
   hạn chờ thì Deploy lỗi và nêu lý do này.

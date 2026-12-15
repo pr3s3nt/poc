@@ -1,47 +1,31 @@
 package fleet
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
 	domain "orchestrator/internal/domain/delivery"
 	"orchestrator/internal/ports/execution"
 	"testing"
 )
 
-func TestCompletedExecutionComparisonKeepsBusinessSpecAndIgnoresProvenance(t *testing.T) {
-	i := packageIntent()
-	i.Revision.Phase = domain.Job
+// ADR-045 §5: Fleet packages never contain a Job, in any phase.
+func TestPackageRefusesJobs(t *testing.T) {
 	job := configMap()
 	job.APIVersion = "batch/v1"
 	job.Kind = "Job"
 	job.Object["apiVersion"] = job.APIVersion
 	job.Object["kind"] = job.Kind
 	delete(job.Object, "data")
-	md := job.Object["metadata"].(map[string]any)
-	md["labels"].(map[string]any)["orchestrator.io/deployment-id"] = "first"
 	job.Object["spec"] = map[string]any{"template": map[string]any{"spec": map[string]any{"restartPolicy": "Never", "containers": []any{map[string]any{"name": "work", "image": "example:v1"}}}}}
-	pkg, err := PackageUnit(i, []execution.Manifest{job})
-	if err != nil {
-		t.Fatal(err)
+	for _, phase := range []domain.Phase{domain.Job, domain.Prerequisite} {
+		i := packageIntent()
+		i.Revision.Phase = phase
+		if _, err := PackageUnit(i, []execution.Manifest{job}); !errors.Is(err, domain.ErrJobUnsupported) {
+			t.Fatalf("%s: Job admitted: %v", phase, err)
+		}
 	}
-	raw, _ := json.Marshal(pkg)
-	md["labels"].(map[string]any)["orchestrator.io/deployment-id"] = "next"
-	p := &Provider{}
-	same, err := p.SameExecution(context.Background(), raw, []execution.Manifest{job})
-	if err != nil || !same {
-		t.Fatal("unchanged execution lost receipt", err)
-	}
-	spec := job.Object["spec"].(map[string]any)
-	template := spec["template"].(map[string]any)
-	pod := template["spec"].(map[string]any)
-	pod["containers"].([]any)[0].(map[string]any)["image"] = "example:v2"
-	same, err = p.SameExecution(context.Background(), raw, []execution.Manifest{job})
-	if err != nil || same {
-		t.Fatal("changed execution accepted", err)
-	}
-	spec["ttlSecondsAfterFinished"] = 30
-	if _, err := PackageUnit(i, []execution.Manifest{job}); !errors.Is(err, domain.ErrUnsupported) {
-		t.Fatal("TTL recreation race admitted", err)
+	i := packageIntent()
+	i.Revision.Phase = domain.Job
+	if _, err := PackageUnit(i, []execution.Manifest{configMap()}); !errors.Is(err, domain.ErrJobUnsupported) {
+		t.Fatalf("Job phase admitted: %v", err)
 	}
 }

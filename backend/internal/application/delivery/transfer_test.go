@@ -194,7 +194,7 @@ func TestCDBindingRoundTripPreservesUIDsAndDoesNotResubmitJobs(t *testing.T) {
 		}
 	}
 	currentUIDs, _ := json.Marshal(p.live)
-	if string(originalUIDs) != string(currentUIDs) || p.jobs != 1 || len(p.order) != 3 || p.adopted != 6 || p.released != 6 {
+	if string(originalUIDs) != string(currentUIDs) || p.jobs != 0 || len(p.order) != 2 || p.adopted != 4 || p.released != 4 {
 		t.Fatal("transfer recreated or resubmitted workload", p.jobs, p.order, p.adopted, p.released)
 	}
 	if len(stages) != 12 || stages[0] != "RELEASING" || stages[6] != "COMPLETED" {

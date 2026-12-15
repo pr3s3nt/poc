@@ -75,14 +75,6 @@ func (p *neutralProvider) RemoveRetainedObjects(ctx context.Context, i port.Inte
 	p.removed = append(p.removed, i.Revision.Phase)
 	return nil
 }
-func (p *neutralProvider) SameExecution(_ context.Context, old []byte, manifests []execution.Manifest) (bool, error) {
-	objects := []map[string]any{}
-	for _, m := range manifests {
-		objects = append(objects, m.Object)
-	}
-	raw, err := json.Marshal(objects)
-	return string(raw) == string(old), err
-}
 func coordinatorFixture(t *testing.T) (*Coordinator, *neutralProvider, context.Context, DeployRequest, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "state.json")
@@ -114,7 +106,6 @@ func coordinatorFixture(t *testing.T) (*Coordinator, *neutralProvider, context.C
 	provider.guard = coordinator.Guard
 	req := DeployRequest{OrganizationKey: "delivery-org", ApplicationKey: "delivery-app", Environment: env, WorkloadID: "app", DeploymentID: ids.New(), Target: execution.Target{Organization: "delivery-org", Connection: "delivery-manager", Namespace: "app"}, Manifests: []execution.Manifest{
 		{Kind: "Deployment", Object: map[string]any{"kind": "Deployment"}},
-		{Kind: "Job", Object: map[string]any{"kind": "Job"}},
 		{Kind: "ConfigMap", Object: map[string]any{"kind": "ConfigMap"}},
 	}}
 	return coordinator, provider, ctx, req, path
@@ -124,7 +115,7 @@ func TestCoordinatorUsesProviderContractAndPersistsReplayBeforeCalls(t *testing.
 	if err := c.Deploy(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	want := []domain.Phase{domain.Prerequisite, domain.Job, domain.Rollout}
+	want := []domain.Phase{domain.Prerequisite, domain.Rollout}
 	if len(p.order) != len(want) {
 		t.Fatal(p.order)
 	}
@@ -143,7 +134,7 @@ func TestCoordinatorUsesProviderContractAndPersistsReplayBeforeCalls(t *testing.
 	if err := c.Deploy(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	if len(p.order) != 3 {
+	if len(p.order) != 2 {
 		t.Fatal("replayed acknowledged side effects")
 	}
 	b, err := reopened.ListDeliveryExecutions(ctx, req.Environment.DesiredDelivery.BindingID, req.Environment.ID)
@@ -176,7 +167,7 @@ func TestCoordinatorRetiresOmittedPhaseAndDoesNotRemoveItTwice(t *testing.T) {
 	if err := c.Deploy(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	if len(p.removed) != 2 || p.removed[0] != domain.Job || p.removed[1] != domain.Prerequisite {
+	if len(p.removed) != 1 || p.removed[0] != domain.Prerequisite {
 		t.Fatal("omitted controllers remain active or withdrawal order changed", p.removed)
 	}
 	if err := c.RemoveWorkload(ctx, req.OrganizationKey, req.Environment.ID, req.WorkloadID); err != nil {
@@ -185,39 +176,11 @@ func TestCoordinatorRetiresOmittedPhaseAndDoesNotRemoveItTwice(t *testing.T) {
 	if err := c.RemoveWorkload(ctx, req.OrganizationKey, req.Environment.ID, req.WorkloadID); err != nil {
 		t.Fatal(err)
 	}
-	if len(p.removed) != 3 || p.removed[2] != domain.Rollout {
+	if len(p.removed) != 2 || p.removed[1] != domain.Rollout {
 		t.Fatal("withdrawn revisions were reused as active ownership", p.removed)
 	}
 }
 
-func TestCoordinatorReusesCompletedJobAcrossDeploymentAndRejectsMutation(t *testing.T) {
-	c, p, ctx, req, _ := coordinatorFixture(t)
-	if err := c.Deploy(ctx, req); err != nil {
-		t.Fatal(err)
-	}
-	req.DeploymentID = ids.New()
-	if err := c.Deploy(ctx, req); err != nil {
-		t.Fatal(err)
-	}
-	jobs := 0
-	for _, phase := range p.order {
-		if phase == domain.Job {
-			jobs++
-		}
-	}
-	if jobs != 1 {
-		t.Fatal("completed Job was executed again", p.order)
-	}
-	before := len(p.order)
-	req.DeploymentID = ids.New()
-	req.Manifests[1].Object = map[string]any{"kind": "Job", "spec": map[string]any{"changed": true}}
-	if err := c.Deploy(ctx, req); !errors.Is(err, domain.ErrUnsupported) {
-		t.Fatal("immutable execution changed", err)
-	}
-	if len(p.order) != before {
-		t.Fatal("immutable change was rejected after external writes")
-	}
-}
 
 func (p *neutralProvider) ValidateConfiguration(port.BindingVersion) error { return nil }
 
@@ -399,7 +362,19 @@ func TestCoordinatorRedeployAfterWithdrawalHasNoActiveSourceRevision(t *testing.
 	if err := c.Deploy(ctx, req); err != nil {
 		t.Fatal("withdrawn source reused on recreation", err)
 	}
-	if len(p.order) != 6 {
+	if len(p.order) != 4 {
 		t.Fatal("recreated phases missing", p.order)
+	}
+}
+
+// ADR-045 §5: a Job manifest is refused before any external write.
+func TestCoordinatorRefusesJobManifests(t *testing.T) {
+	c, p, ctx, req, _ := coordinatorFixture(t)
+	req.Manifests = append(req.Manifests, execution.Manifest{Kind: "Job", Object: map[string]any{"kind": "Job"}})
+	if err := c.Deploy(ctx, req); !errors.Is(err, domain.ErrJobUnsupported) {
+		t.Fatal("Job accepted", err)
+	}
+	if len(p.order) != 0 {
+		t.Fatal("refused artifact was submitted", p.order)
 	}
 }

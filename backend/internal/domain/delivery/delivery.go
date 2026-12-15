@@ -3,6 +3,7 @@ package delivery
 
 import (
 	"errors"
+	"fmt"
 	"orchestrator/internal/domain/progress"
 	"time"
 )
@@ -11,6 +12,10 @@ var (
 	ErrInvalid     = errors.New("delivery: invalid identity or selection")
 	ErrUnsupported = errors.New("delivery: unsupported capability")
 	ErrStale       = errors.New("delivery: observation does not match the admitted revision")
+	// ErrJobUnsupported refuses Job manifests: migrations run as init
+	// containers (ADR-045 §5). Job-phase receipts of older releases are only
+	// withdrawn.
+	ErrJobUnsupported = fmt.Errorf("%w: Job manifests are not delivered; run migrations as init containers", ErrUnsupported)
 )
 
 type Mode string
@@ -112,9 +117,10 @@ const (
 
 const (
 	Prerequisite Phase = "PREREQUISITE"
-	Job          Phase = "JOB"
-	Rollout      Phase = "ROLLOUT"
-	Route        Phase = "ROUTE"
+	// Job is kept only to withdraw units delivered before ADR-045.
+	Job     Phase = "JOB"
+	Rollout Phase = "ROLLOUT"
+	Route   Phase = "ROUTE"
 )
 
 // Revision references the immutable artifact. Credentials and manifests are not public DTOs.

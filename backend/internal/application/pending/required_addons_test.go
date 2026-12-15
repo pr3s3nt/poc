@@ -67,7 +67,9 @@ type argoStore struct {
 	spokes []persistence.ArgoSpoke
 }
 
-func (s argoStore) GetArgoHub(context.Context, string) (persistence.ArgoHub, error) { return s.hub, nil }
+func (s argoStore) GetArgoHub(context.Context, string) (persistence.ArgoHub, error) {
+	return s.hub, nil
+}
 func (s argoStore) ListArgoSpokes(context.Context, string) ([]persistence.ArgoSpoke, error) {
 	return s.spokes, nil
 }

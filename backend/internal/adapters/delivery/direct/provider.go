@@ -65,9 +65,15 @@ func (p *Provider) Prepare(_ context.Context, i port.Intent, manifests []executi
 	if err := i.Validate(); err != nil {
 		return port.Prepared{}, err
 	}
+	if i.Revision.Phase == domain.Job {
+		return port.Prepared{}, domain.ErrJobUnsupported
+	}
 	envelope := payload{}
 	refs := []execution.ObjectRef{}
 	for _, m := range manifests {
+		if m.Kind == "Job" {
+			return port.Prepared{}, domain.ErrJobUnsupported
+		}
 		if m.Secret || m.Auxiliary || m.Kind == "Secret" || m.Namespace != i.Target.Namespace || m.Object == nil {
 			return port.Prepared{}, domain.ErrInvalid
 		}
@@ -123,7 +129,7 @@ func waitRefs(e payload) []execution.WorkloadRef {
 	refs := []execution.WorkloadRef{}
 	for _, o := range e.Objects {
 		switch o.Kind {
-		case "Deployment", "StatefulSet", "DaemonSet", "Job":
+		case "Deployment", "StatefulSet", "DaemonSet":
 			refs = append(refs, execution.WorkloadRef{Kind: o.Kind, Name: o.Name, Namespace: o.Namespace})
 		}
 	}
@@ -223,35 +229,6 @@ func (p *Provider) Reconcile(context.Context, port.Intent, port.Receipt) (port.R
 	return port.Receipt{}, domain.ErrUnsupported
 }
 
-func (p *Provider) SameExecution(_ context.Context, raw []byte, proposed []execution.Manifest) (bool, error) {
-	old, err := decode(raw)
-	if err != nil {
-		return false, err
-	}
-	prior := []map[string]any{}
-	next := []map[string]any{}
-	for _, o := range old.Objects {
-		if o.Kind != "Job" {
-			return false, domain.ErrInvalid
-		}
-		prior = append(prior, o.Body)
-	}
-	for _, m := range proposed {
-		if m.Kind != "Job" {
-			return false, domain.ErrInvalid
-		}
-		b, err := json.Marshal(m.Object)
-		if err != nil {
-			return false, err
-		}
-		var object map[string]any
-		if json.Unmarshal(b, &object) != nil {
-			return false, domain.ErrInvalid
-		}
-		next = append(next, object)
-	}
-	return artifact.SameExecution(prior, next)
-}
 func (p *Provider) RemoveRetainedObjects(ctx context.Context, i port.Intent, r port.Receipt, objects []port.AppliedObject) error {
 	if _, err := p.Withdraw(ctx, i, r); err != nil {
 		return err
