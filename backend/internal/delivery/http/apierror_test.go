@@ -315,3 +315,26 @@ func TestPromotionWorkloadDetailIsBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestArgoClusterUnmappedNamesOnlyATechnicalAccount(t *testing.T) {
+	for _, tc := range []struct {
+		cluster string
+		named   bool
+	}{{"prod-k8s", true}, {"Bad Account/1", false}} {
+		rec := httptest.NewRecorder()
+		(&Server{}).writePendingError(rec, &pending.ArgoClusterUnmapped{Cluster: tc.cluster})
+		var body struct {
+			Code   string
+			Params map[string]string
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != http.StatusUnprocessableEntity || body.Code != "ARGOCD_CLUSTER_UNMAPPED" || body.Params["reason"] != "ARGOCD_CLUSTER_UNMAPPED" {
+			t.Fatal(rec.Code, body)
+		}
+		if (body.Params["cluster"] == tc.cluster) != tc.named {
+			t.Fatal(body)
+		}
+	}
+}

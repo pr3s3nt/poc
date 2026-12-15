@@ -75,7 +75,7 @@ try {
   await page.goto(`${base}/platform/cd-providers`);
   const row = page.getByRole('row').filter({ hasText: binding.name }).last();
   await row.getByRole('button', { name: 'Xem chi tiết' }).click();
-  const sample = page.getByLabel('ApplicationSet');
+  const sample = page.getByRole('region', { name: 'ApplicationSet' }).locator('pre');
   await sample.waitFor();
   const yaml = await sample.innerText();
   if (!yaml.includes('kind: ApplicationSet') || !yaml.includes('applications/*/application.json') || !yaml.includes('prune: false') || /token|password/i.test(yaml)) fail('ApplicationSet sample', yaml);

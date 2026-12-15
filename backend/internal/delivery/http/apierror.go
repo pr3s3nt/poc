@@ -256,7 +256,7 @@ var (
 		string(planning.StageSchedule): true,
 	}
 	trustedReasons = map[string]bool{
-		"FLEET_TARGET_MISMATCH": true, "ADDONS_REQUIRED": true, "HUB_NOT_READY": true, "SPOKE_NOT_READY": true, "INVALID_SOURCE": true, "NO_CURRENT_RELEASE": true, "IMAGE_DIGEST_REQUIRED": true,
+		"FLEET_TARGET_MISMATCH": true, "ARGOCD_CLUSTER_UNMAPPED": true, "INVALID_SOURCE": true, "NO_CURRENT_RELEASE": true, "IMAGE_DIGEST_REQUIRED": true,
 		"WORKLOAD_CONFIGURATION": true, "PRODUCTION_CONFIGURATION": true, "PRODUCTION_PENDING_CHANGES": true, "PRODUCTION_TARGET_REQUIRED": true,
 		planning.ReasonWorkloadExists: true, planning.ReasonWorkloadNotCurrent: true, planning.ReasonBeforeMismatch: true,
 		planning.ReasonUnconfigured:     true,
@@ -281,7 +281,6 @@ type failure struct {
 // and the recovery result DTO. They never replace code, error, field or params.
 var extraKeys = []string{"operation", "recovery", "blockers", "references"}
 
-var addonList = regexp.MustCompile(`^[a-z0-9-]{1,63}(,[a-z0-9-]{1,63}){0,15}$`)
 
 // safeParams keeps only allow-listed planner stage/reason values.
 func safeParams(in map[string]string) map[string]string {
@@ -298,11 +297,8 @@ func safeParams(in map[string]string) map[string]string {
 	if in["reason"] == "FLEET_TARGET_MISMATCH" && technicalID.MatchString(in["plannerAccount"]) && technicalID.MatchString(in["fleetCluster"]) {
 		out["plannerAccount"], out["fleetCluster"] = in["plannerAccount"], in["fleetCluster"]
 	}
-	if in["reason"] == "SPOKE_NOT_READY" && technicalID.MatchString(in["cluster"]) {
+	if in["reason"] == "ARGOCD_CLUSTER_UNMAPPED" && technicalID.MatchString(in["cluster"]) {
 		out["cluster"] = in["cluster"]
-	}
-	if in["reason"] == "ADDONS_REQUIRED" && technicalID.MatchString(in["cluster"]) && addonList.MatchString(in["addons"]) {
-		out["cluster"], out["addons"] = in["cluster"], in["addons"]
 	}
 	if in["reason"] == "WORKLOAD_CONFIGURATION" && technicalID.MatchString(in["workload"]) {
 		switch in["detail"] {
