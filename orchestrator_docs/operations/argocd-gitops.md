@@ -2,7 +2,7 @@
 id: OPS-ARGOCD-GITOPS
 artifact: operations-runbook
 status: current
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 related: [ADR-045, UC-19-SPEC]
 ---
 
@@ -79,6 +79,11 @@ of the cluster where Argo CD runs. It must be able to `get`/`list`
 nothing else. UC-04 registers only accounts that can deploy workloads, so a
 dedicated read-only ServiceAccount cannot be registered yet
 ([IMP-118](../implementation/deviations.md#imp-118--argo-cd-read-account-2026-12-15)).
+
+## Secrets
+
+Workloads with secrets need VSO on each target cluster and a secret store
+per cluster: see [One shared Vault for workload clusters](vault-shared-clusters.md).
 
 ## 7. Check
 
