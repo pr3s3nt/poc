@@ -638,6 +638,58 @@ func (s *StateStore) ReleaseRecoveredLock(ctx context.Context, instanceID string
 	})
 }
 
+// ReleaseStoppedLock removes the state lock of instanceID held by the
+// owner's own operation at its current fence and reports whether one was
+// removed. The executor calls it only after the runner confirmed that the
+// invocation's process group stopped: a Terraform process that died (killed,
+// or crashed when the host ran out of processes) never sends UNLOCK, and the
+// next invocation of the same run would be refused by its own lock (issue
+// #121). Locks of other operations or fences are never touched.
+func (s *StateStore) ReleaseStoppedLock(ctx context.Context, instanceID string) (bool, error) {
+	if !validUUID(instanceID) {
+		return false, persistence.ErrNotFound
+	}
+	var released bool
+	err := s.Transact(ctx, func(ctx context.Context) error {
+		scope, err := s.requireOwner(ctx)
+		if err != nil {
+			return err
+		}
+		tag, err := s.q(ctx).Exec(ctx, `DELETE FROM terraform_state_locks WHERE resource_instance_id=$1::uuid AND environment_operation_id=$2::uuid AND fencing_generation=$3`, instanceID, scope.owner.OperationID, scope.owner.Fence)
+		if err != nil {
+			return translate(err)
+		}
+		released = tag.RowsAffected() > 0
+		return nil
+	})
+	return released, err
+}
+
+// ReleaseRecoveredLocks removes every state lock left by an earlier fence of
+// the owner's own operation and reports how many it removed. Like
+// ReleaseRecoveredLock it needs a RECOVERING claim, which BeginRecovery only
+// grants after confirmation that the prior execution stopped; locks of the
+// current fence and of other operations are never touched (issue #121).
+func (s *StateStore) ReleaseRecoveredLocks(ctx context.Context) (int, error) {
+	var released int
+	err := s.Transact(ctx, func(ctx context.Context) error {
+		scope, err := s.requireOwner(ctx)
+		if err != nil {
+			return err
+		}
+		if scope.status != string(environment.OpRecovering) {
+			return fmt.Errorf("%w: only a recovering owner may release a prior lock", terraformstate.ErrForbidden)
+		}
+		tag, err := s.q(ctx).Exec(ctx, `DELETE FROM terraform_state_locks WHERE environment_operation_id=$1::uuid AND fencing_generation<$2`, scope.owner.OperationID, scope.owner.Fence)
+		if err != nil {
+			return translate(err)
+		}
+		released = int(tag.RowsAffected())
+		return nil
+	})
+	return released, err
+}
+
 const stateColumns = `resource_instance_id::text,organization_id::text,ciphertext,nonce,key_id,aad_revision,lineage,serial,version,updated_at`
 
 func (s *StateStore) StateForUpdate(ctx context.Context, instanceID string) (*tfresource.StateBlob, error) {

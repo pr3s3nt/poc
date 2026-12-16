@@ -415,7 +415,7 @@ func classify(err error) (failure, bool) {
 		return failure{code: codeDeliveryBaselineRequired}, true
 	case errors.Is(err, deliverydomain.ErrUnsupported):
 		return failure{code: codeDeliveryUnsupported}, true
-	case errors.Is(err, deliverydomain.ErrOutcomeUnknown):
+	case errors.Is(err, deliverydomain.ErrOutcomeUnknown), errors.Is(err, persistence.ErrStateLocksHeld):
 		return failure{code: codeRecoveryIncomplete}, true
 	case errors.Is(err, deliverydomain.ErrStale):
 		return failure{code: codeStalePreview}, true

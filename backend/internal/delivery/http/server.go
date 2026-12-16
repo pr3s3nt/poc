@@ -69,6 +69,7 @@ type Server struct {
 	pending         *pending.Service
 	previews        *preview.Service
 	resourceCleanup *resourcecleanup.Service
+	recoveredLocks  RecoveredLockReleaser
 	appDeletion     *appdeletion.Service
 	effectiveness   *effectivenessapp.Service
 	diagnostics     *accountdiag.Service
@@ -111,6 +112,9 @@ type Config struct {
 	// ResourceCleanup serves the scoped resource detail, the deletion preview,
 	// the confirmed deletion and its progress (UC-07 DEL-*, UC-09 RES-*).
 	ResourceCleanup *resourcecleanup.Service
+	// RecoveredLocks releases the Terraform state locks an interrupted
+	// operation left before its recovery; nil leaves them (issue #121).
+	RecoveredLocks RecoveredLockReleaser
 	// AppDeletion serves the UC-18 Application deletion; nil answers 503.
 	AppDeletion *appdeletion.Service
 	// Diagnostics serves Infrastructure Account diagnostic reports; nil
@@ -147,6 +151,7 @@ func NewServer(cfg Config) *Server {
 		pending:         cfg.Pending,
 		previews:        cfg.Previews,
 		resourceCleanup: cfg.ResourceCleanup,
+		recoveredLocks:  cfg.RecoveredLocks,
 		appDeletion:     cfg.AppDeletion,
 		effectiveness:   effectivenessapp.New(cfg.Store, effectivenessapp.OriginOf(cfg.SeedOptions.Profile)),
 		diagnostics:     cfg.Diagnostics,

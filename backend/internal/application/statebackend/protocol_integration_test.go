@@ -477,3 +477,75 @@ func TestStaleFenceCannotWriteOrUnlockAndExpiryNeverUnlocks(t *testing.T) {
 		t.Errorf("capability outlived its operation: %d", code)
 	}
 }
+
+// TestDeployRecoveryReleasesEveryLockOfTheStoppedRun covers issue #121: an
+// invocation that crashed while holding its state lock left the operation
+// unrecoverable, because the claim cannot end while a lock is held. After the
+// stopped-process confirmation, the recovering owner releases every lock of
+// its own earlier fence, and nothing else.
+func TestDeployRecoveryReleasesEveryLockOfTheStoppedRun(t *testing.T) {
+	f := newFixture(t)
+	ctx, op := f.claim(f.store, f.appKey, "staging", "proc-a")
+	cache := f.instance(ctx, "redis.in-cluster#cache", "run-1")
+	db := f.instance(ctx, "postgres.in-cluster#db", "run-1")
+	for _, inst := range []tfresource.Instance{cache, db} {
+		if _, err := f.attempt(ctx, inst, "run-1", tfresource.ActionCreate, tfresource.CreatedByRun); err != nil {
+			t.Fatal(err)
+		}
+		tok := f.token(ctx, inst, tfresource.CapabilityCreate)
+		if code, _ := call(t, f.base, "LOCK", inst.StateKey, tok, "", lockBody("crashed-"+inst.ID)); code != http.StatusOK {
+			t.Fatalf("lock: %d", code)
+		}
+	}
+	// Another operation's lock must survive.
+	otherCtx, _ := f.claim(f.store, f.appKey, "prod", "proc-other")
+	other := f.instance(otherCtx, "redis.in-cluster#cache", "run-9")
+	if _, err := f.attempt(otherCtx, other, "run-9", tfresource.ActionCreate, tfresource.CreatedByRun); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := call(t, f.base, "LOCK", other.StateKey, f.token(otherCtx, other, tfresource.CapabilityCreate), "", lockBody("other")); code != http.StatusOK {
+		t.Fatalf("other lock: %d", code)
+	}
+
+	if n, err := f.store.MarkInterrupted(context.Background(), time.Now().Add(time.Hour)); err != nil || n < 1 {
+		t.Fatalf("mark interrupted: %d %v", n, err)
+	}
+	if _, err := f.state.ReleaseRecoveredLocks(ctx); !errors.Is(err, persistence.ErrOperationLost) {
+		t.Fatalf("an interrupted owner released locks without recovery: %v", err)
+	}
+	recovered, err := f.store.BeginRecovery(context.Background(), op.ID, "proc-recover", "operator confirmed process group stopped")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := persistence.Owner{OperationID: recovered.ID, Owner: recovered.Owner, Fence: recovered.Fence}
+	if err := f.store.ReleaseOperation(context.Background(), owner, environment.OpRecovered, ""); !errors.Is(err, persistence.ErrStateLocksHeld) {
+		t.Fatalf("claim ended with locks held: %v", err)
+	}
+	if _, err := f.state.ReleaseRecoveredLocks(ctx); !errors.Is(err, persistence.ErrOperationLost) {
+		t.Fatalf("the stale owner released locks: %v", err)
+	}
+	newCtx := ownerCtx(recovered)
+	if n, err := f.state.ReleaseRecoveredLocks(newCtx); err != nil || n != 2 {
+		t.Fatalf("recovered release: %d %v", n, err)
+	}
+	if f.count(`SELECT count(*) FROM terraform_state_locks WHERE environment_operation_id=$1::uuid`, op.ID) != 0 {
+		t.Fatal("a lock of the stopped run survived")
+	}
+	if f.count(`SELECT count(*) FROM terraform_state_locks`) != 1 {
+		t.Fatal("another operation's lock was released")
+	}
+	// A lock of the current fence is never released by recovery.
+	newTok := f.token(newCtx, cache, tfresource.CapabilityCreate)
+	if code, _ := call(t, f.base, "LOCK", cache.StateKey, newTok, "", lockBody("current")); code != http.StatusOK {
+		t.Fatalf("relock: %d", code)
+	}
+	if n, err := f.state.ReleaseRecoveredLocks(newCtx); err != nil || n != 0 {
+		t.Fatalf("current fence lock released: %d %v", n, err)
+	}
+	if code, _ := call(t, f.base, "UNLOCK", cache.StateKey, newTok, "", lockBody("current")); code != http.StatusOK {
+		t.Fatalf("unlock: %d", code)
+	}
+	if err := f.store.ReleaseOperation(context.Background(), owner, environment.OpRecovered, ""); err != nil {
+		t.Fatalf("release after recovery: %v", err)
+	}
+}

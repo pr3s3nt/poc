@@ -108,7 +108,14 @@ Environment claim khi không còn subprocess đang chạy hoặc unknown outcome
 Persist heartbeat/deadline/stage nhưng expiry không chứng minh process đã dừng.
 Interrupted ownership giữ hold; manual intervention xác nhận process group đã
 dừng, tăng fencing và revoke capability cũ trước unlock/retry/cleanup. Stale
-owner không được write/release bằng operation ID cũ. Khóa database transaction
+owner không được write/release bằng operation ID cũ.
+
+Terraform bị kill hoặc crash không gửi UNLOCK. Khi runner đã xác nhận process
+group của invocation dừng, executor release lock của chính operation/fence đó
+trên instance trước khi retry hoặc kết thúc failure; process chưa xác nhận dừng
+giữ lock và hold. Recovery của operation INTERRUPTED, sau xác nhận dừng và tăng
+fence, release mọi lock của fence cũ thuộc chính operation đó trước khi trả claim;
+không chạm lock của operation hoặc fence khác. Không release theo deadline. Khóa database transaction
 chỉ dùng lúc claim/write, không giữ transaction qua Terraform/provider calls.
 
 ## Retry và gián đoạn tối thiểu trong v2

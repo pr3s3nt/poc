@@ -684,6 +684,11 @@ func build(ctx context.Context, opts Options, closers *[]func()) (*App, error) {
 		}()
 		*closers = append(*closers, func() { workerCancel(); <-done })
 	}
+	// Deploy recovery releases the state locks of the stopped prior run (issue #121).
+	var recoveredLocks deliveryhttp.RecoveredLockReleaser
+	if terraformRuntime != nil && terraformRuntime.repo != nil {
+		recoveredLocks = terraformRuntime.repo
+	}
 	server := deliveryhttp.NewServer(deliveryhttp.Config{
 		Setup:                 setupService,
 		CatalogReleases:       catalogReleases,
@@ -711,6 +716,7 @@ func build(ctx context.Context, opts Options, closers *[]func()) (*App, error) {
 		Pending:               pendingChanges,
 		Previews:              previews,
 		ResourceCleanup:       resourceCleanup,
+		RecoveredLocks:        recoveredLocks,
 		AppDeletion:           appDeletion,
 		Store:                 st,
 		ModuleRegistry:        modules,
