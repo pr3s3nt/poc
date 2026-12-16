@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"orchestrator/internal/adapters/gitforeground"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -408,7 +409,7 @@ func (d *Deployer) writeAndPush(ctx context.Context, relative, namespace string,
 }
 
 func (d *Deployer) git(ctx context.Context, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", d.opts.RepoDir}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append(append([]string{"-C", d.opts.RepoDir}, gitforeground.Config()...), args...)...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	output, err := cmd.CombinedOutput()
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"orchestrator/internal/adapters/gitforeground"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -88,7 +89,7 @@ func (w *Writer) git(ctx context.Context, args ...string) ([]byte, error) {
 	}
 	readOnly := stage == "fetch" || stage == "status" || stage == "ls-tree" || stage == "cat-file" || stage == "rev-parse" || stage == "merge-base"
 	for attempt := 1; attempt <= 3; attempt++ {
-		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", w.Dir, "-c", "core.hooksPath=/dev/null", "-c", "credential.helper="}, args...)...)
+		cmd := exec.CommandContext(ctx, "git", append(append([]string{"-C", w.Dir, "-c", "core.hooksPath=/dev/null", "-c", "credential.helper="}, gitforeground.Config()...), args...)...)
 		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}, w.Env...)
 		out, err := cmd.Output()
 		if err == nil {
@@ -393,7 +394,7 @@ func (w *Writer) IsAncestor(ctx context.Context, branch, ancestor, commit string
 	if err := w.fetch(ctx, branch); err != nil {
 		return false, err
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", w.Dir, "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "merge-base", "--is-ancestor", ancestor, commit)
+	cmd := exec.CommandContext(ctx, "git", append(append([]string{"-C", w.Dir, "-c", "core.hooksPath=/dev/null", "-c", "credential.helper="}, gitforeground.Config()...), "merge-base", "--is-ancestor", ancestor, commit)...)
 	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}, w.Env...)
 	err := cmd.Run()
 	if err == nil {

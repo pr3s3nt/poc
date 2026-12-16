@@ -39,7 +39,7 @@ ARG TARGETARCH=amd64
 # Disable SSL verification for apk and wget (development only)
 RUN echo "http://dl-cdn.alpinelinux.org/alpine/v3.22/main" > /etc/apk/repositories \
  && echo "http://dl-cdn.alpinelinux.org/alpine/v3.22/community" >> /etc/apk/repositories \
- && apk add --no-cache ca-certificates git tzdata \
+ && apk add --no-cache ca-certificates git tini tzdata \
  && wget --no-check-certificate -q -O /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" \
  && wget --no-check-certificate -q -O /tmp/kubectl.sha256 "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl.sha256" \
  && echo "$(cat /tmp/kubectl.sha256)  /usr/local/bin/kubectl" | sha256sum -c - \
@@ -58,7 +58,8 @@ ENV ORCHESTRATOR_TEMPLATE_SOURCE_CACHE_DIR=/var/lib/orchestrator/template-source
 RUN mkdir -p /var/lib/orchestrator/delivery-git /var/lib/orchestrator/recovery /var/lib/orchestrator/tfroot /var/lib/orchestrator/plugin-cache /var/lib/orchestrator/module-cache /var/lib/orchestrator/template-source-cache && chown -R 65532:65532 /var/lib/orchestrator && chmod -R 0700 /var/lib/orchestrator
 USER 65532:65532
 EXPOSE 8080
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+# tini is PID 1: it reaps any process orphaned by a child (issue #121).
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/docker-entrypoint.sh"]
 
 # Run this target with --network none. It uses the production runner, real
 # packaged modules, release locks and image providers, without plan/apply.

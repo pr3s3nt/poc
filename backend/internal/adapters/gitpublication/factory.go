@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/url"
+	"orchestrator/internal/adapters/gitforeground"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -160,7 +161,7 @@ func (f *Factory) ResolvePublisher(ctx context.Context, b port.BindingVersion) (
 	}
 	clone := filepath.Join(directory, "repository")
 	if _, err := os.Stat(filepath.Join(clone, ".git")); os.IsNotExist(err) {
-		cmd := exec.CommandContext(ctx, "git", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "clone", "--single-branch", "--branch", branch, "--", repo, clone)
+		cmd := exec.CommandContext(ctx, "git", append(append([]string{"-c", "core.hooksPath=/dev/null", "-c", "credential.helper="}, gitforeground.Config()...), "clone", "--single-branch", "--branch", branch, "--", repo, clone)...)
 		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + directory}, env...)
 		if err := cmd.Run(); err != nil {
 			return nil, ErrPublication
