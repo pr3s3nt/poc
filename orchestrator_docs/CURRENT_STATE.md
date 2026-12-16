@@ -7,6 +7,15 @@ last_reviewed: 2026-11-18
 
 # Current project state
 
+## Workload endpoints on Argo CD clusters — issue #122 (awaiting user acceptance)
+
+Workloads delivered by Argo CD to separate Staging and Production clusters get
+a Console URL through the existing `endpoint` resource: each cluster has its
+own Gateway and `k8s-gateway` Definition, selected in deployed Environments
+per DV-02. Configuration only
+([runbook](operations/argocd-endpoints.md),
+[record](verification/2026-12-16-argocd-endpoints.md)).
+
 ## Argo CD GitOps — issue #118 (on `main`, awaiting user acceptance)
 
 [ADR-045](architecture/decisions/ADR-045-argocd-gitops-delivery.md) and

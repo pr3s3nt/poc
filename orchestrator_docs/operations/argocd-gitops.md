@@ -2,7 +2,7 @@
 id: OPS-ARGOCD-GITOPS
 artifact: operations-runbook
 status: current
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 related: [ADR-045, UC-19-SPEC]
 ---
 
@@ -85,6 +85,9 @@ dedicated read-only ServiceAccount cannot be registered yet
 After the first deploy of an application, `kubectl -n argocd get applications`
 shows `<repo>-<env>` Synced and Healthy. Errors appear in the Console with the
 Argo CD message.
+
+Workload URLs need a Gateway on each cluster:
+[workload endpoints on Argo CD clusters](argocd-endpoints.md).
 
 ## Removing an Argo CD installed by issue #74
 

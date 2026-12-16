@@ -2,7 +2,7 @@
 id: OPERATIONS-INDEX
 artifact: operations-index
 status: current
-last_reviewed: 2026-10-28
+last_reviewed: 2026-12-16
 ---
 
 # Operations index
@@ -88,6 +88,7 @@ ghi đè runbook hoặc evidence cũ.
 - [Terraform module GitHub sources](terraform-module-sources.md): published modules, Definition authoring and isolated verification.
 
 - [Argo CD GitOps for the platform team](argocd-gitops.md) — install, cluster registration, ApplicationSet and read-only account for ADR-045/UC-19.
+- [Workload endpoints on Argo CD clusters](argocd-endpoints.md) — Gateway, DNS, `k8s-gateway` Definitions and Environment selection so the Console shows a workload URL.
 - [Public routes: Ingress or Gateway API HTTPRoute](public-routes.md) — ADR-024 runtime flags and staging Gateway setup.
 - [Git render-bundle real acceptance](git-render-bundles-acceptance.md) — required new isolated kind/Compose Playwright procedure; runner is an implementation deliverable, no fake-adapter acceptance.
 
