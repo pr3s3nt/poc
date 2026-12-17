@@ -7,7 +7,7 @@ last_reviewed: 2026-11-18
 
 # Current project state
 
-## Backend process exhaustion and deploy recovery — issue #121 (awaiting user acceptance)
+## Backend process exhaustion and deploy recovery — issue #121 (accepted)
 
 The backend image runs `tini` as PID 1 and every git call keeps automatic
 maintenance in the foreground, so detached git processes no longer exhaust the
@@ -16,7 +16,16 @@ lock before retry or failure, and recovery of an interrupted deploy releases
 the locks of the fenced-out run instead of answering 500
 ([record](verification/2026-12-16-backend-zombie-recovery.md)).
 
-## Argo CD GitOps — issue #118 (on `main`, awaiting user acceptance)
+## Workload endpoints on Argo CD clusters — issue #122 (accepted)
+
+Workloads delivered by Argo CD to separate Staging and Production clusters get
+a Console URL through the existing `endpoint` resource: each cluster has its
+own Gateway and `k8s-gateway` Definition, selected in deployed Environments
+per DV-02. Configuration only
+([runbook](operations/argocd-endpoints.md),
+[record](verification/2026-12-16-argocd-endpoints.md)).
+
+## Argo CD GitOps — issue #118 (accepted)
 
 [ADR-045](architecture/decisions/ADR-045-argocd-gitops-delivery.md) and
 [UC-19](usecase/UC-19/README.md) replace the hub/spoke and add-on design of
