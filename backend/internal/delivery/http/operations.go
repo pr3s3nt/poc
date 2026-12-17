@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -96,6 +97,12 @@ func (s *Server) handleListOperations(w http.ResponseWriter, r *http.Request) {
 		views = append(views, view)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"operations": views})
+}
+
+// RecoveredLockReleaser releases the Terraform state locks left by an earlier
+// fence of the operation in ctx; it needs a RECOVERING claim.
+type RecoveredLockReleaser interface {
+	ReleaseRecoveredLocks(ctx context.Context) (int, error)
 }
 
 // Recovery only settles interrupted workload delivery. Cleanup evidence that
@@ -250,6 +257,17 @@ func (s *Server) handleRecoverOperation(w http.ResponseWriter, r *http.Request) 
 		_ = lease.Suspend(reason)
 		writeFailure(w, failure{code: codeRecoveryIncomplete, extra: map[string]any{"recovery": map[string]any{"operationId": op.ID, "outcome": reason}}})
 		return
+	}
+	// The prior execution is confirmed stopped and fenced out: the Terraform
+	// state locks it left (a crashed or killed invocation never unlocks) are
+	// released before the claim can end (terraform-state contract, issue #121).
+	if s.recoveredLocks != nil {
+		if _, err := s.recoveredLocks.ReleaseRecoveredLocks(lease.Ctx); err != nil {
+			reason := "the Terraform state locks of the stopped execution could not be released; the Environment remains held"
+			_ = lease.Suspend(reason)
+			writeFailure(w, failure{code: codeRecoveryIncomplete, extra: map[string]any{"recovery": map[string]any{"operationId": op.ID, "outcome": reason}}})
+			return
+		}
 	}
 	if policyRecovery {
 		env, err := s.store.GetEnvironment(lease.Ctx, appKey, envKey)

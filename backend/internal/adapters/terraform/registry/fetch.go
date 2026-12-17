@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"orchestrator/internal/adapters/gitforeground"
 	"orchestrator/internal/domain/tfmodule"
 	"orchestrator/internal/ports/moduleregistry"
 
@@ -274,6 +275,7 @@ func (s *gitSnapshot) git(args ...string) ([]byte, error) {
 		"-c", "core.fsmonitor=false", "-c", "fetch.recurseSubmodules=false",
 		"-c", "transfer.fsckObjects=true", "-c", "submodule.recurse=false",
 	}
+	config = append(config, gitforeground.Config()...)
 	if s.ca != "" {
 		config = append(config, "-c", "http.sslCAInfo="+s.ca)
 	}

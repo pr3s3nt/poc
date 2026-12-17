@@ -89,6 +89,7 @@ func (s *Service) run(ctx context.Context, st *execState, art *tfmodule.Verified
 					return Result{}, s.settleFailure(ctx, st, prev, failure)
 				}
 			}
+			s.releaseStoppedLock(ctx, st, failure)
 			attempt++
 			s.progress(ctx, st, failure.stage, tfresource.AttemptRunning, codeTransient)
 			if err := s.sleep(ctx, s.cfg.RetryBackoff); err != nil {
@@ -411,6 +412,7 @@ func (s *Service) settleFailure(ctx context.Context, st *execState, prev tfresou
 		_ = s.setInstance(ctx, st, tfresource.InstanceNeedsAttention)
 		return fmt.Errorf("%w: %s", ErrNeedsAttention, f.err.Error())
 	}
+	s.releaseStoppedLock(ctx, st, f)
 	// A terminal record that cannot be confirmed durable may leave the attempt
 	// RUNNING: never release the Environment as an ordinary failure then.
 	if err := s.finalizeAttempt(ctx, st, f.stage, tfresource.AttemptFailed, code); err != nil {
@@ -425,6 +427,29 @@ func (s *Service) settleFailure(ctx context.Context, st *execState, prev tfresou
 		return holdOn(ctx, "the instance status could not be recorded")
 	}
 	return f.err
+}
+
+// stoppedLockReleaser is implemented by the state store: it releases the
+// lock of an instance held by the owner's operation at its current fence.
+type stoppedLockReleaser interface {
+	ReleaseStoppedLock(ctx context.Context, instanceID string) (bool, error)
+}
+
+// releaseStoppedLock releases the state lock a failed invocation may have
+// left, only when the runner confirmed its process group stopped: Terraform
+// that died without UNLOCK would otherwise block the retry and the end of the
+// claim (issue #121). An unconfirmed process keeps its lock.
+func (s *Service) releaseStoppedLock(ctx context.Context, st *execState, f *stepFailure) {
+	if f == nil || f.step == nil || !f.step.Stopped {
+		return
+	}
+	releaser, ok := s.deps.State.(stoppedLockReleaser)
+	if !ok {
+		return
+	}
+	pctx, cancel := persistCtx(ctx)
+	defer cancel()
+	_, _ = releaser.ReleaseStoppedLock(pctx, st.inst.ID)
 }
 
 // previousStatus is the status restored when an execution failed before any

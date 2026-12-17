@@ -90,6 +90,7 @@ func TestWriteErrorCodesStatusesAndFields(t *testing.T) {
 		{"kubeconfig tls", connectionapp.ErrInvalidTLS, 400, "KUBECONFIG_INVALID_TLS", ""},
 		{"kubeconfig context", connectionapp.ErrContextRequired, 400, "KUBECONFIG_CONTEXT_REQUIRED", ""},
 		{"recovery unconfirmed", persistence.ErrRecoveryUnconfirmed, 422, "RECOVERY_CONFIRMATION_REQUIRED", "priorExecutionStopped"},
+		{"state locks held", persistence.ErrStateLocksHeld, 409, "RECOVERY_INCOMPLETE", ""},
 		{"matching preview field", &catalog.PreviewInvalidError{Field: "definition.criteria"}, 400, "INVALID_REQUEST", "definition.criteria"},
 		{"matching preview unknown field dropped", &catalog.PreviewInvalidError{Field: canary}, 400, "INVALID_REQUEST", ""},
 		{"unknown", fmt.Errorf("pq: password=%s", canary), 500, "INTERNAL_ERROR", ""},
