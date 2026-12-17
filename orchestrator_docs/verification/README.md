@@ -15,6 +15,7 @@ tạo file mới; không sửa record cũ để thay ngày/kết quả.
 |---|---|---|
 | 2026-12-16 | Issue #121 backend zombie processes, Terraform lock release and deploy recovery on kind; CI identical to main | [Backend zombie recovery](2026-12-16-backend-zombie-recovery.md) |
 | 2026-12-16 | Issue #122 workload endpoints on the two Argo CD clusters: Gateways, `k8s-gateway` Definitions, Environment selection, Console URLs and browser checks | [Argo CD endpoints](2026-12-16-argocd-endpoints.md) |
+| 2026-12-16 | Issue #120 acceptance app with PostgreSQL, Redis and secrets on two Argo CD clusters through one shared Vault: Staging deploy with init container migration, Production promotion, Vault login isolation between clusters, no secret value in Git | [Shared Vault for workload clusters](2026-12-16-vault-shared-clusters.md) |
 | 2026-12-15 | Issue #118 Argo CD GitOps through the index repository and ApplicationSet on two kind clusters; init container migrations (success, failure, Fleet); browser promote; workload removal and application deletion | [Argo CD GitOps](2026-12-15-argocd-gitops.md) |
 | 2026-12-08 | Issue #74 Argo CD hub/spokes, add-ons and `argocd` delivery on two kind clusters with Harbor and github.com; browser promote; identical backend failures with main | [Argo CD platform](2026-12-08-argocd-platform.md) |
 | 2026-11-25 | Issue #101 retained Console migration, fresh installer lifecycle, GitHub SSO and rollback retention | [Kubernetes deployment consolidation](2026-11-25-kubernetes-only-deployment.md) |

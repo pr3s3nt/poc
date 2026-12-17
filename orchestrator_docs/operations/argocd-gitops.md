@@ -80,6 +80,11 @@ nothing else. UC-04 registers only accounts that can deploy workloads, so a
 dedicated read-only ServiceAccount cannot be registered yet
 ([IMP-118](../implementation/deviations.md#imp-118--argo-cd-read-account-2026-12-15)).
 
+## Secrets
+
+Workloads with secrets need VSO on each target cluster and a secret store
+per cluster: see [One shared Vault for workload clusters](vault-shared-clusters.md).
+
 ## 7. Check
 
 After the first deploy of an application, `kubectl -n argocd get applications`

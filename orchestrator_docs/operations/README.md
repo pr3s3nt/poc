@@ -89,6 +89,7 @@ ghi đè runbook hoặc evidence cũ.
 
 - [Argo CD GitOps for the platform team](argocd-gitops.md) — install, cluster registration, ApplicationSet and read-only account for ADR-045/UC-19.
 - [Workload endpoints on Argo CD clusters](argocd-endpoints.md) — Gateway, DNS, `k8s-gateway` Definitions and Environment selection so the Console shows a workload URL.
+- [One shared Vault for workload clusters](vault-shared-clusters.md) — one Kubernetes auth mount and one secret store per cluster, so Staging and Production share a Vault but not access.
 - [Public routes: Ingress or Gateway API HTTPRoute](public-routes.md) — ADR-024 runtime flags and staging Gateway setup.
 - [Git render-bundle real acceptance](git-render-bundles-acceptance.md) — required new isolated kind/Compose Playwright procedure; runner is an implementation deliverable, no fake-adapter acceptance.
 

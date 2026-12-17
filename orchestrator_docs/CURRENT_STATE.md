@@ -25,7 +25,7 @@ per DV-02. Configuration only
 ([runbook](operations/argocd-endpoints.md),
 [record](verification/2026-12-16-argocd-endpoints.md)).
 
-## Argo CD GitOps — issue #118 (accepted)
+## Argo CD GitOps — issue #118 (accepted 2026-12-16)
 
 [ADR-045](architecture/decisions/ADR-045-argocd-gitops-delivery.md) and
 [UC-19](usecase/UC-19/README.md) replace the hub/spoke and add-on design of
@@ -38,6 +38,12 @@ registry code of issue #74 and its tables (schema version 14) are removed.
 Verified on the kind Console
 ([record](verification/2026-12-15-argocd-gitops.md)); a read-only Argo CD
 account cannot be registered yet ([IMP-118](implementation/deviations.md#imp-118--argo-cd-read-account-2026-12-15)).
+
+Issue #120 (accepted): workloads on clusters other than the
+Console's read secrets from **one shared Vault**, with one Kubernetes auth mount
+and one secret store per cluster, without product code changes
+([runbook](operations/vault-shared-clusters.md),
+[record](verification/2026-12-16-vault-shared-clusters.md)).
 
 ## Console Documentation — issue #93
 
