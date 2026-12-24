@@ -16,6 +16,8 @@ ownership and public-address semantics remain unchanged.
 EP-01 (UC-03/16): `endpoint` is a private workload Resource Type. Developer params
 are `name` (one lowercase DNS label), `port` (named Service port), `path`
 (absolute prefix, default `/`). One endpoint per workload; shared IDs are refused.
+The Console form has no alias input for it: an endpoint without a valid, free alias
+gets `public`, `public-2` and so on.
 Endpoint is the only public address mechanism ([ADR-037](../decisions/ADR-037-retire-public-routes.md)).
 Outputs are nonsecret `hostname` and `url`. No Gateway fields in workload input.
 

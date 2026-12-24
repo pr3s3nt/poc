@@ -13,6 +13,7 @@ export type APIEnvironment = {
   activeOperation?: EnvironmentOperation;
   deploymentStatus?: EnvironmentTarget['deploymentStatus'];
   priorRevisionServing?: boolean;
+  failedRevisionServing?: boolean;
   endpoints?: { workloadId: string; url: string }[];
 };
 
@@ -29,5 +30,6 @@ export function toTarget(item: APIEnvironment): EnvironmentTarget {
     activeOperation: item.activeOperation,
     deploymentStatus: item.deploymentStatus,
     priorRevisionServing: item.priorRevisionServing,
+    failedRevisionServing: item.failedRevisionServing,
   };
 }

@@ -5,8 +5,14 @@ import (
 	"encoding/json"
 	domain "orchestrator/internal/domain/delivery"
 	"orchestrator/internal/ports/persistence"
+	"strings"
 	"time"
 )
+
+// observableIntent is DeliveryExecution.Observable in SQL for one intent alias.
+func observableIntent(alias string) string {
+	return strings.ReplaceAll(`(@.status='ACKNOWLEDGED' OR (@.status='FAILED' AND @.action='SUBMIT' AND @.receipt->>'IntentID'=@.id::text AND @.receipt->>'RevisionID'=@.revision_id::text))`, "@", alias)
+}
 
 // Lock Environment before unit, in the same order as mutating executors. The
 // transaction ends before any provider read; the save rechecks all scope pins.
@@ -27,7 +33,7 @@ func (s *Store) pollExecution(ctx context.Context, l persistence.DeliveryPollLea
 		return e, err
 	}
 	var valid bool
-	err = s.q(ctx).QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_units u JOIN environments e ON e.id=u.environment_id JOIN delivery_intents i ON i.id=$3 WHERE u.id=$1 AND u.organization_id=$2 AND u.target_generation=e.target_generation AND u.delivery_epoch=e.delivery_epoch AND i.unit_id=u.id AND i.status='ACKNOWLEDGED' AND i.action IN ('SUBMIT','ADOPT') AND NOT EXISTS(SELECT 1 FROM delivery_intents newer WHERE newer.unit_id=u.id AND (newer.status IN ('RUNNING','OUTCOME_UNKNOWN') OR (newer.status='ACKNOWLEDGED' AND newer.created_at>i.created_at))))`, l.UnitID, l.OrganizationID, l.IntentID).Scan(&valid)
+	err = s.q(ctx).QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_units u JOIN environments e ON e.id=u.environment_id JOIN delivery_intents i ON i.id=$3 WHERE u.id=$1 AND u.organization_id=$2 AND u.target_generation=e.target_generation AND u.delivery_epoch=e.delivery_epoch AND i.unit_id=u.id AND `+observableIntent("i")+` AND i.action IN ('SUBMIT','ADOPT') AND NOT EXISTS(SELECT 1 FROM delivery_intents newer WHERE newer.unit_id=u.id AND (newer.status IN ('RUNNING','OUTCOME_UNKNOWN') OR (`+observableIntent("newer")+` AND newer.created_at>i.created_at))))`, l.UnitID, l.OrganizationID, l.IntentID).Scan(&valid)
 	if err != nil {
 		return e, translate(err)
 	}
@@ -78,7 +84,7 @@ func (s *Store) ListDeliveryObservations(ctx context.Context, org, env string, g
 	if !validUUID(org) || !validUUID(env) || limit < 1 || limit > 200 || (after != "" && !validUUID(after)) {
 		return nil, domain.ErrInvalid
 	}
-	rows, err := s.q(ctx).Query(ctx, `SELECT o.id::text,u.id::text,u.workload_id,o.sequence,o.observation,o.reason_code,o.stored_at FROM delivery_units u JOIN LATERAL(SELECT revision_id,action FROM delivery_intents i WHERE i.unit_id=u.id AND i.status='ACKNOWLEDGED' ORDER BY i.created_at DESC LIMIT 1)m ON m.action IN ('SUBMIT','ADOPT') JOIN LATERAL(SELECT * FROM delivery_observations x WHERE x.unit_id=u.id AND x.revision_id=m.revision_id ORDER BY sequence DESC LIMIT 1)o ON true WHERE u.organization_id=$1 AND u.environment_id=$2 AND u.target_generation=$3 AND u.delivery_epoch=$4 AND ($5='' OR u.id>NULLIF($5,'')::uuid) ORDER BY u.id LIMIT $6`, org, env, generation, epoch, after, limit)
+	rows, err := s.q(ctx).Query(ctx, `SELECT o.id::text,u.id::text,u.workload_id,o.sequence,o.observation,o.reason_code,o.stored_at FROM delivery_units u JOIN LATERAL(SELECT revision_id,action FROM delivery_intents i WHERE i.unit_id=u.id AND `+observableIntent("i")+` ORDER BY i.created_at DESC LIMIT 1)m ON m.action IN ('SUBMIT','ADOPT') JOIN LATERAL(SELECT * FROM delivery_observations x WHERE x.unit_id=u.id AND x.revision_id=m.revision_id ORDER BY sequence DESC LIMIT 1)o ON true WHERE u.organization_id=$1 AND u.environment_id=$2 AND u.target_generation=$3 AND u.delivery_epoch=$4 AND ($5='' OR u.id>NULLIF($5,'')::uuid) ORDER BY u.id LIMIT $6`, org, env, generation, epoch, after, limit)
 	if err != nil {
 		return nil, translate(err)
 	}

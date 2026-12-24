@@ -274,6 +274,14 @@ render request. Observe remains read-only and exact Bundle/BundleDeployment/live
 revision proof still gates acknowledgement. Admission/withdrawal preserve any
 existing render counter; they do not force a new shared render themselves.
 
+### Late rollout of a failed revision — issue #124
+
+The observer selects the newest acknowledged or failed-but-published intent of a
+unit; both persistence adapters apply the same rule to polls and stored reads. The
+HTTP read model compares stored observations with the failed Deployments of the last
+Deploy/Remove operation and derives `nowServing` (Deployment) and
+`failedRevisionServing` (Environment in the Applications list). Neither is stored.
+
 ## Namespace and Gateway collaboration — issue #84
 
 The planner resolves the namespace/cluster and endpoint/Gateway chains;

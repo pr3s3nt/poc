@@ -599,7 +599,7 @@ func classify(err error) (failure, bool) {
 // writeError answers any application error with the public contract. A busy
 // Environment also carries its visible operation owner. Unclassified errors,
 // and errors that only hold cleanup references, are a fixed 500 whose cause
-// is neither returned nor logged.
+// is neither returned nor logged; the log names only its type and route.
 func (s *Server) writeError(w http.ResponseWriter, err error) {
 	f, ok := classify(err)
 	if !ok {
@@ -611,7 +611,7 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 		case errors.As(err, &storeCleanup):
 			log.Printf("request failed: credential cleanup incomplete (reference %s)", storeCleanup.Reference)
 		default:
-			log.Printf("request failed: unclassified internal error (%T)", err)
+			log.Printf("request failed: unclassified internal error (%T) route=%q", err, routeOf(w))
 		}
 		writeCode(w, codeInternal, "")
 		return

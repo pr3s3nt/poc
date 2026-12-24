@@ -78,7 +78,7 @@ func (c *Coordinator) collectObservations(ctx context.Context, repo persistence.
 				}
 			}
 			for workload := range workloads {
-				active, err := activeExecutions(scoped, workload)
+				active, err := observedExecutions(scoped, workload)
 				if err != nil {
 					continue
 				}

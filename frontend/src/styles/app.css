@@ -709,7 +709,7 @@ a { color: inherit; }
 .env-table-scroll { overflow-x:auto; }
 .env-entry-table th:nth-child(1) { width:27%; }
 .env-entry-table th:nth-child(2) { width:auto; }
-.env-entry-table th:nth-child(3) { width:154px; }
+.env-entry-table th:nth-child(3) { width:250px; }
 .env-entry-value { display:flex; align-items:center; gap:8px; }
 .env-entry-value > input { flex:1; min-width:100px; }
 .env-entry-value > .button { flex-shrink:0; color:var(--blue); font-size:12px; }

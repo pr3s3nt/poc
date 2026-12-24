@@ -20,6 +20,8 @@ type rolloutProvider struct {
 	*neutralProvider
 	rolloutHealth domain.Health
 	observeErr    error
+	reasonCode    string
+	pendingApply  bool
 	recoveries    int
 	expected      map[domain.Phase][]string
 }
@@ -38,7 +40,11 @@ func (p *rolloutProvider) Observe(ctx context.Context, i port.Intent, r port.Rec
 	}
 	observed, err := p.neutralProvider.Observe(ctx, i, r)
 	if i.Revision.Phase == domain.Rollout {
-		observed.Health = p.rolloutHealth
+		observed.Health, observed.ReasonCode = p.rolloutHealth, p.reasonCode
+		if p.pendingApply {
+			observed.Complete, observed.ObservedRevision, observed.PayloadDigest, observed.Objects = false, "", "", nil
+			observed.Sync = domain.Pending
+		}
 	}
 	return observed, err
 }
@@ -467,5 +473,56 @@ func TestApplicationWithdrawalRechecksOldAcknowledgedFailedRemoval(t *testing.T)
 	executions[1].Receipt.Handle = map[string]string{"inventory": "receipted", verifiedWithdrawalInventory: "true"}
 	if selected, err := withdrawalExecutions(executions, "", true); err != nil || len(selected) != 0 {
 		t.Fatalf("already verified receipt was replayed: %v %v", selected, err)
+	}
+}
+
+// The reason the CD controller gave replaces the generic readiness failure
+// without changing the determined outcome (UC-06 CD-10).
+func TestRolloutFailureKeepsControllerReason(t *testing.T) {
+	for reason, want := range map[string]error{
+		"FLEET_FORBIDDEN": ErrApplyForbidden, "ARGOCD_FORBIDDEN": ErrApplyForbidden,
+		"FLEET_AUTH": ErrApplyAuth, "FLEET_APPLY_FAILED": ErrApplyFailed,
+	} {
+		c, p, ctx, req := rolloutFixture(t, nil)
+		p.rolloutHealth, p.reasonCode, p.pendingApply = domain.Progressing, reason, true
+		if err := c.Deploy(ctx, req); !errors.Is(err, want) || !errors.Is(err, ErrRolloutNotReady) {
+			t.Fatal(reason, err)
+		}
+		if persistence.Held(ctx) {
+			t.Fatal(reason, "held the Environment")
+		}
+	}
+	named := domain.Observation{Objects: []domain.ObjectObservation{{Kind: "Deployment", Name: "api"}}}
+	if err := rolloutCause(ErrRolloutDegraded, "FLEET_APPLY_FAILED", named); errors.Is(err, ErrApplyFailed) {
+		t.Fatal("a named workload that did not start was reported as an apply error")
+	}
+}
+
+// UC-06 CD-12: the published failed revision stays observed, so a controller
+// that brings it up later is visible; the intent itself stays FAILED.
+func TestFailedPublishedRevisionIsStillObserved(t *testing.T) {
+	c, p, ctx, req := rolloutFixture(t, nil)
+	p.rolloutHealth = domain.Progressing
+	if err := c.Deploy(ctx, req); !errors.Is(err, ErrRolloutNotReady) {
+		t.Fatal(err)
+	}
+	failed := rolloutRevision(t, c, ctx, req)
+	owner, _ := persistence.OwnerFrom(ctx)
+	if err := c.Store.ReleaseOperation(ctx, owner, environment.OpFailed, ""); err != nil {
+		t.Fatal(err)
+	}
+	p.rolloutHealth = domain.Healthy
+	submitted := len(p.order)
+	c.collectObservations(context.Background(), c.Store.(persistence.DeliveryObservationRepository), "observer")
+	rows, _, err := c.StoredObservations(context.Background(), req.OrganizationKey, req.ApplicationKey, req.Environment.Key, "", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := false
+	for _, row := range rows {
+		seen = seen || (row.Observation.ObservedRevision == failed && row.Observation.Health == domain.Healthy)
+	}
+	if !seen || len(p.order) != submitted || rolloutStatus(t, c, ctx, req)[domain.Rollout] != domain.IntentFailed {
+		t.Fatal("late rollout not observed, resubmitted, or history rewritten", rows)
 	}
 }

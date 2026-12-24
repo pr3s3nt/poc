@@ -27,7 +27,8 @@ ahead of earlier workload preparation merely because their group is Environment.
 Git publication and Fleet apply have separate steps: a receipt does not prove
 that Fleet applied the revision. Fleet permission/authentication failures use
 fixed safe reason codes; controller message text never reaches the API. A failed
-read does not replace the last successful observation.
+read does not replace the last successful observation. Step names and waiting
+reasons do not name a CD provider; only a provider's own failure code does.
 
 Steps may also retain `secretBindings` (a count of container variable/file
 bindings, including explicit zero) and `rendered` (total object count and counts

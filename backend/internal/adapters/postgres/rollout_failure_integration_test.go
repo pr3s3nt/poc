@@ -113,13 +113,28 @@ func TestDeterminedRolloutFailureReleasesPostgresEnvironment(t *testing.T) {
 	if err := st.ReleaseOperation(runCtx, owner, environment.OpFailed, "rollout failed"); err != nil {
 		t.Fatal("Environment could not be released", err)
 	}
+	// UC-06 CD-12: the published failed revision is still polled and listed.
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	failed := records[0]
+	lease, err := st.ClaimDeliveryPoll(ctx, persistence.DeliveryPollLease{OrganizationID: b.OrganizationID, UnitID: failed.UnitID, IntentID: failed.Mutation.ID, Owner: "observer", LeaseUntil: now.Add(time.Minute), NextPollAt: now.Add(30 * time.Second)}, now)
+	if err != nil {
+		t.Fatal("failed published revision is not observed", err)
+	}
+	if err := st.SaveDeliveryObservation(ctx, lease, persistence.DeliveryObservation{ID: ids.New(), UnitID: failed.UnitID, Sequence: 1, StoredAt: now, Observation: delivery.Observation{Scope: failed.Revision.Scope, IntendedRevision: failed.Revision.ID, ObservedRevision: failed.Revision.ID, PayloadDigest: failed.Revision.PayloadDigest, Complete: true, Sync: delivery.InSync, Health: delivery.Healthy, Drift: delivery.NoDrift, ObservedAt: now}}, now); err != nil {
+		t.Fatal(err)
+	}
+	scope := failed.Revision.Scope
+	observed, err := st.ListDeliveryObservations(ctx, b.OrganizationID, env.ID, scope.TargetGeneration, scope.Epoch, "", 50)
+	if err != nil || len(observed) != 1 || observed[0].Observation.IntendedRevision != failed.Revision.ID {
+		t.Fatal("late observation not listed", err, observed)
+	}
 	next, err := st.ClaimEnvironment(ctx, persistence.OperationClaim{ID: ids.New(), ApplicationKey: "delivery-app", EnvironmentKey: "staging", Owner: "next-worker", Kind: environment.OpDeploy, Deadline: time.Now().Add(time.Minute)})
 	if err != nil {
 		t.Fatal("released Environment not claimable", err)
 	}
 	nextCtx := persistence.WithOwner(ctx, persistence.Owner{OperationID: next.ID, Owner: next.Owner, Fence: next.Fence})
-	lease := persistence.GitPublicationLease{Destination: strings.Repeat("e", 64), OrganizationID: b.OrganizationID, Owner: persistence.Owner{OperationID: next.ID, Owner: next.Owner, Fence: next.Fence}}
-	if err := st.ClaimGitPublication(nextCtx, lease); err != nil {
+	publication := persistence.GitPublicationLease{Destination: strings.Repeat("e", 64), OrganizationID: b.OrganizationID, Owner: persistence.Owner{OperationID: next.ID, Owner: next.Owner, Fence: next.Fence}}
+	if err := st.ClaimGitPublication(nextCtx, publication); err != nil {
 		t.Fatal("publication lease of the failed rollout was not released", err)
 	}
 }

@@ -33,6 +33,10 @@ const (
 	// Environment is released so the user can fix the input and deploy again.
 	FailureRolloutDegraded = "the workload was delivered but its rollout is failing (for example containers crash or cannot start); check the workload logs, fix the configuration and deploy again"
 	FailureRolloutNotReady = "the workload was delivered but did not become ready before the readiness deadline; check the workload logs, fix the configuration and deploy again"
+	// The CD controller never applied the revision, so there are no workload logs.
+	FailureApplyForbidden = "the CD controller lacks permission in the target namespace; a platform engineer must grant it, then deploy again"
+	FailureApplyAuth      = "the CD controller is not authenticated to the target cluster; a platform engineer must fix its access, then deploy again"
+	FailureApplyFailed    = "the CD controller could not apply the workload to the target cluster; open the deployment progress, fix the cause and deploy again"
 	// ADR-045 §5: a template rendered a Job; migrations run as init containers.
 	FailureJobUnsupported = "the workload template renders a Job, which is no longer delivered; select a template version that runs migrations as an init container and deploy again"
 )
@@ -41,6 +45,9 @@ const (
 const (
 	FailureCodeRolloutDegraded = "ROLLOUT_DEGRADED"
 	FailureCodeRolloutNotReady = "ROLLOUT_NOT_READY"
+	FailureCodeApplyForbidden  = "APPLY_FORBIDDEN"
+	FailureCodeApplyAuth       = "APPLY_AUTH"
+	FailureCodeApplyFailed     = "APPLY_FAILED"
 	FailureCodeJobUnsupported  = "JOB_UNSUPPORTED"
 )
 
@@ -51,6 +58,12 @@ func FailureCode(reason string) string {
 		return FailureCodeRolloutDegraded
 	case FailureRolloutNotReady:
 		return FailureCodeRolloutNotReady
+	case FailureApplyForbidden:
+		return FailureCodeApplyForbidden
+	case FailureApplyAuth:
+		return FailureCodeApplyAuth
+	case FailureApplyFailed:
+		return FailureCodeApplyFailed
 	case FailureJobUnsupported:
 		return FailureCodeJobUnsupported
 	}
@@ -62,11 +75,21 @@ func FailureCode(reason string) string {
 // not rewritten; only the UC-09 read projection changes.
 const FailureLegacy = "deployment failed; its recorded diagnostic is not shown. Preview changes again to retry"
 
+// PublishedFailure reports a failure decided after the revision was published:
+// the CD controller may still bring that revision up later (UC-06 CD-12).
+func PublishedFailure(reason string) bool {
+	switch reason {
+	case FailureRolloutDegraded, FailureRolloutNotReady, FailureApplyForbidden, FailureApplyAuth, FailureApplyFailed:
+		return true
+	}
+	return false
+}
+
 // SafeFailureReason returns reason when it is a known safe summary (or
 // empty) and FailureLegacy otherwise.
 func SafeFailureReason(reason string) string {
 	switch reason {
-	case "", FailureTargetChange, FailureStale, FailureRuntime, FailureNotFound, FailureRolloutDegraded, FailureRolloutNotReady, FailureJobUnsupported:
+	case "", FailureTargetChange, FailureStale, FailureRuntime, FailureNotFound, FailureRolloutDegraded, FailureRolloutNotReady, FailureApplyForbidden, FailureApplyAuth, FailureApplyFailed, FailureJobUnsupported:
 		return reason
 	}
 	if planning.IsPublicMessage(reason) {
@@ -84,6 +107,12 @@ func PublicFailure(err error) string {
 		return FailureNotFound
 	case errors.Is(err, ErrTargetChanged):
 		return FailureTargetChange
+	case errors.Is(err, deliveryapp.ErrApplyForbidden):
+		return FailureApplyForbidden
+	case errors.Is(err, deliveryapp.ErrApplyAuth):
+		return FailureApplyAuth
+	case errors.Is(err, deliveryapp.ErrApplyFailed):
+		return FailureApplyFailed
 	case errors.Is(err, deliveryapp.ErrRolloutDegraded):
 		return FailureRolloutDegraded
 	case errors.Is(err, deliveryapp.ErrRolloutNotReady):

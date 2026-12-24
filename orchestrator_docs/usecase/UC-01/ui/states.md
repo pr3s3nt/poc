@@ -71,6 +71,9 @@ Subdomain đã bỏ theo [ADR-037](../../../architecture/decisions/ADR-037-retir
   backend/provider error hoặc giá trị key/bí mật; mapping tổng thể theo contract lỗi T20.
   Mã `ROLLOUT_DEGRADED`/`ROLLOUT_NOT_READY` (UC-06 CD-10) hiện thông báo rollout
   riêng kèm link “Xem log” của Workload; Environment đã mở khóa để sửa và triển khai lại.
+  Mã `APPLY_FORBIDDEN`/`APPLY_AUTH`/`APPLY_FAILED` (UC-06 CD-12) nêu nguyên nhân chưa
+  đưa được lên cụm, không kèm link log. Lần triển khai Failed mà bản đó chạy được sau đó
+  vẫn giữ Failed và ghi thêm “Bản này hiện đã chạy”.
 - Đổi app/môi trường: bỏ phản hồi cũ sai context cho list/preview/result/history;
   IDs và graph data giữ nguyên. Triển khai đang chạy giữ các khóa điều hướng.
 

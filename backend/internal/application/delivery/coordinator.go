@@ -418,6 +418,7 @@ func (c *Coordinator) runPhaseAccepting(ctx context.Context, provider port.Provi
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
 	var last domain.Observation
+	lastReason := ""
 	waitDeadline, _ := wait.Deadline()
 
 	// UC-06 CD-11: wait reasons and stuck Pod replacements of this unit.
@@ -426,6 +427,7 @@ func (c *Coordinator) runPhaseAccepting(ctx context.Context, provider port.Provi
 	for {
 		observed, err := provider.Observe(wait, i, receipt)
 		if err == nil {
+			lastReason = observed.ReasonCode
 			state, reason := "RUNNING", "WAITING_READINESS"
 			if observed.Sync == domain.Pending {
 				reason = "WAITING_FLEET"
@@ -448,7 +450,7 @@ func (c *Coordinator) runPhaseAccepting(ctx context.Context, provider port.Provi
 			if wait.Err() != nil && ctx.Err() == nil {
 				// The call was cut off by the expired readiness deadline.
 				record.Inventory = observedInventory(last, receipt)
-				return &observedFailure{cause: c.failRollout(ctx, i, &record, publication, &effectPending, ErrRolloutNotReady), observation: last}
+				return &observedFailure{cause: c.failRollout(ctx, i, &record, publication, &effectPending, rolloutCause(ErrRolloutNotReady, lastReason, last)), observation: last}
 			}
 			return err
 		}
@@ -476,7 +478,7 @@ func (c *Coordinator) runPhaseAccepting(ctx context.Context, provider port.Provi
 			// object-level observation names the failing workload.
 			observed.Objects = append(observed.Objects, last.Objects...)
 			record.Inventory = observedInventory(observed, receipt)
-			return &observedFailure{cause: c.failRollout(ctx, i, &record, publication, &effectPending, ErrRolloutDegraded), observation: observed}
+			return &observedFailure{cause: c.failRollout(ctx, i, &record, publication, &effectPending, rolloutCause(ErrRolloutDegraded, observed.ReasonCode, observed)), observation: observed}
 		}
 		if recovery != nil {
 			if stuck, err := recovery.RecoverStuckPods(wait, i, receipt); err == nil {
@@ -503,7 +505,7 @@ func (c *Coordinator) runPhaseAccepting(ctx context.Context, provider port.Provi
 				return ctx.Err()
 			}
 			record.Inventory = observedInventory(last, receipt)
-			return &observedFailure{cause: c.failRollout(ctx, i, &record, publication, &effectPending, ErrRolloutNotReady), observation: last}
+			return &observedFailure{cause: c.failRollout(ctx, i, &record, publication, &effectPending, rolloutCause(ErrRolloutNotReady, lastReason, last)), observation: last}
 		case <-ticker.C:
 		}
 	}
@@ -602,7 +604,29 @@ var (
 	// unit in the owning Environment operation detail (issue #68).
 	RolloutDetailPrefix = "rollout:"
 	ErrRolloutNotReady  = errors.New("delivery: exact revision readiness deadline exceeded")
+
+	// Why the CD controller did not apply the revision (UC-06 CD-10). They wrap
+	// the rollout failure, which still decides the outcome.
+	ErrApplyForbidden = errors.New("delivery: the CD controller lacks permission in the target namespace")
+	ErrApplyAuth      = errors.New("delivery: the CD controller is not authenticated to the target cluster")
+	ErrApplyFailed    = errors.New("delivery: the CD controller could not apply the revision")
 )
+
+// rolloutCause adds the reason the last observation reported. A generic apply
+// failure that names objects is a workload that did not start, not an apply error.
+func rolloutCause(failure error, reason string, observed domain.Observation) error {
+	switch reason {
+	case "FLEET_FORBIDDEN", "ARGOCD_FORBIDDEN":
+		return fmt.Errorf("%w: %w", ErrApplyForbidden, failure)
+	case "FLEET_AUTH":
+		return fmt.Errorf("%w: %w", ErrApplyAuth, failure)
+	case "FLEET_APPLY_FAILED", "ARGOCD_SYNC_FAILED":
+		if len(observed.Objects) == 0 {
+			return fmt.Errorf("%w: %w", ErrApplyFailed, failure)
+		}
+	}
+	return failure
+}
 
 // determinedFailureAllowed reports whether the owning operation is an ordinary
 // Deploy. CD ownership transfer and policy-only delivery keep the hold, because

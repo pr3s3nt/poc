@@ -12,7 +12,7 @@ import (
 func (s *Store) pollExecution(l persistence.DeliveryPollLease) (persistence.DeliveryExecution, error) {
 	r, ok := s.state.DeliveryExecutions[l.IntentID]
 	e := r.Execution
-	if !ok || e.OrganizationID != l.OrganizationID || e.UnitID != l.UnitID || e.Mutation.Status != domain.IntentAcknowledged || (e.Mutation.Action != domain.Submit && e.Mutation.Action != domain.Adopt) {
+	if !ok || e.OrganizationID != l.OrganizationID || e.UnitID != l.UnitID || !e.Observable() || (e.Mutation.Action != domain.Submit && e.Mutation.Action != domain.Adopt) {
 		return e, persistence.ErrNotFound
 	}
 	valid := false
@@ -29,7 +29,7 @@ func (s *Store) pollExecution(l persistence.DeliveryPollLease) (persistence.Deli
 		if p.UnitID != e.UnitID {
 			continue
 		}
-		if p.Mutation.Status == domain.IntentRunning || p.Mutation.Status == domain.IntentUnknown || (p.Mutation.Status == domain.IntentAcknowledged && p.CreatedAt.After(e.CreatedAt)) {
+		if p.Mutation.Status == domain.IntentRunning || p.Mutation.Status == domain.IntentUnknown || (p.Observable() && p.CreatedAt.After(e.CreatedAt)) {
 			return e, persistence.ErrVersionConflict
 		}
 	}
@@ -99,7 +99,7 @@ func (s *Store) ListDeliveryObservations(ctx context.Context, org, env string, g
 		var latest *persistence.DeliveryExecution
 		for _, record := range s.state.DeliveryExecutions {
 			e := record.Execution
-			if e.UnitID == unit && e.Mutation.Status == domain.IntentAcknowledged && (latest == nil || e.CreatedAt.After(latest.CreatedAt)) {
+			if e.UnitID == unit && e.Observable() && (latest == nil || e.CreatedAt.After(latest.CreatedAt)) {
 				copy := e
 				latest = &copy
 			}

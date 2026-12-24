@@ -9,9 +9,12 @@ const messages: Record<string, string> = {
   ROLLOUT_DEGRADED: 'deployments.rolloutFailure.degraded',
   ROLLOUT_NOT_READY: 'deployments.rolloutFailure.notReady',
 };
-// Failures decided before delivery: no workload logs exist to open.
+// The revision never reached the cluster: no workload logs exist to open.
 const plain: Record<string, string> = {
   JOB_UNSUPPORTED: 'deployments.failure.jobUnsupported',
+  APPLY_FORBIDDEN: 'deployments.failure.applyForbidden',
+  APPLY_AUTH: 'deployments.failure.applyAuth',
+  APPLY_FAILED: 'deployments.failure.applyFailed',
 };
 
 export function isRolloutFailure(code?: string): boolean {

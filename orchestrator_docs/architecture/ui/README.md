@@ -174,6 +174,8 @@ API client giữ status/code/field/params từ
 [public error contract](../contracts/operation-contracts.md#public-http-error-contract--t20--vi-03)
 và chỉ tạo message tiếng Việt an toàn. Mọi trang dùng code cho lỗi known;
 unknown/missing/malformed code và lỗi network có fallback Việt theo thao tác.
+502/503/504 không có code do proxy trước Console trả về: báo kết nối bị gián đoạn
+và yêu cầu có thể chưa được xử lý, không báo lỗi của máy chủ.
 Không parse hoặc hiển thị raw English/provider/decoder messages. Không nội suy
 unknown field/params hoặc correlation không được server kiểm soát vào alert.
 

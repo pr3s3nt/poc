@@ -11,6 +11,7 @@ function EnvironmentSummary({ name, target }: { name: string; target?: Environme
   const status = target?.deploymentStatus;
   return <span><small>{name}</small>
     {status && Object.hasOwn(deploymentTones, status) ? <Status tone={deploymentTones[status]}>{t(`applications.applications.deployment.${status}`)}</Status> : null}
+    {status === 'FAILED' && target?.failedRevisionServing ? <small>{t('deployments.nowServing')}</small> : null}
     {status === 'FAILED' && target?.priorRevisionServing ? <small>{t('applications.applications.deployment.priorServing')}</small> : null}
   </span>;
 }

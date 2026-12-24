@@ -7,6 +7,15 @@ last_reviewed: 2026-11-18
 
 # Current project state
 
+## Console deploy findings — issue #124 (awaiting acceptance)
+
+A failed deployment names the cause the CD controller reported and says when its
+published revision runs later (UC-06 CD-12). Progress steps no longer name Fleet on
+Argo CD Environments, health check fields name each probe, an endpoint always gets
+an alias, and a proxy failure without a code reads as an interrupted connection.
+Fleet namespace permission is tracked separately; choosing a secret store by target
+cluster is not designed yet.
+
 ## Backend process exhaustion and deploy recovery — issue #121 (accepted)
 
 The backend image runs `tini` as PID 1 and every git call keeps automatic

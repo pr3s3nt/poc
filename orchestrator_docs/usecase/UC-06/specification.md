@@ -482,6 +482,16 @@ per-resource evidence; changing a Definition does not silently upgrade this scop
   latest safe reason (reason code, image, restarts) is reported while waiting
   and kept on failure; each replacement is recorded as an event. Missing delete
   permission only reports the reason.
+- **CD-12 (issue #124):** The result of a determined failure names the cause the
+  provider last reported: missing permission (`APPLY_FORBIDDEN`), failed
+  authentication (`APPLY_AUTH`) or a revision that was not applied and names no
+  workload (`APPLY_FAILED`). These replace the generic rollout summary and offer no
+  workload logs; the outcome rules of CD-10 do not change. The controller keeps
+  retrying a published revision, so the read-only observer keeps observing it after
+  the failure. When fresh, complete evidence newer than the failure shows that exact
+  revision in sync and healthy, reads say that it is running now. The Deployment stays
+  FAILED, is never rewritten as SUCCEEDED and never becomes a selectable release.
+  Without that evidence nothing is said.
 
 ## Public endpoint resource
 

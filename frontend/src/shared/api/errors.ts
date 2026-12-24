@@ -95,6 +95,8 @@ const fallbackByStatus = (status: number): string => {
   if (status === 404) return messageTable.NOT_FOUND;
   if (status === 409) return t('shared.errors.theDataConflictsWithThe');
   if (status === 413) return messageTable.REQUEST_TOO_LARGE;
+  // The backend always sends a code; without one a proxy in front of it answered.
+  if (status === 502 || status === 503 || status === 504) return t('shared.errors.connectionInterrupted');
   if (status >= 500) return messageTable.INTERNAL_ERROR;
   if (status >= 400) return t('shared.errors.theServerDidNotAccept');
   return t('shared.errors.theRequestFailedPleaseTry');

@@ -67,6 +67,12 @@ func activeExecutions(executions []persistence.DeliveryExecution, workload strin
 	return selectExecutions(executions, workload, false, false)
 }
 
+// observedExecutions selects what the CD controller currently holds, including a
+// published revision whose rollout failed (UC-06 CD-12). It is read-only input.
+func observedExecutions(executions []persistence.DeliveryExecution, workload string) ([]persistence.DeliveryExecution, error) {
+	return selectExecutions(executions, workload, false, true)
+}
+
 func withdrawalExecutions(executions []persistence.DeliveryExecution, workload string, entireEnvironment bool) ([]persistence.DeliveryExecution, error) {
 	return selectExecutions(executions, workload, entireEnvironment, true)
 }

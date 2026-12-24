@@ -339,3 +339,19 @@ func TestArgoClusterUnmappedNamesOnlyATechnicalAccount(t *testing.T) {
 		}
 	}
 }
+
+// An unclassified error names its route pattern, never the path or its values.
+func TestUnclassifiedErrorLogsOnlyItsRoute(t *testing.T) {
+	logs := capture(t)
+	mux := http.NewServeMux()
+	s := &Server{mux: mux}
+	mux.HandleFunc("POST /api/v1/things/{id}", func(w http.ResponseWriter, _ *http.Request) {
+		s.writeError(w, errors.New(canary))
+	})
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/things/"+canary+"?q="+canary, nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(&routedWriter{ResponseWriter: rec, request: r}, r)
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(logs.String(), `route="POST /api/v1/things/{id}"`) || strings.Contains(logs.String(), canary) {
+		t.Fatalf("status %d, log %q", rec.Code, logs.String())
+	}
+}

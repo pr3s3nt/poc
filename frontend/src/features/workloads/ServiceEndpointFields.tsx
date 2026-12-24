@@ -5,6 +5,12 @@ import type { Dependency } from './DependencyFields';
 export type EndpointPort = {name: string; port: string; protocol?: string};
 export const endpointPorts = (ports: EndpointPort[]) => ports.filter(p => /^[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/.test(p.name) && /[a-z]/.test(p.name) && ports.filter(other => other.name === p.name).length === 1 && Number.isInteger(Number(p.port)) && Number(p.port) > 0 && Number(p.port) <= 65535 && (!p.protocol || p.protocol === 'TCP'));
 
+// The Networking section shows no alias input, so an endpoint always gets a free one.
+export function endpointAlias(dependencies: Dependency[]): string {
+ let alias = 'public'; for (let i = 2; dependencies.some(d => d.alias === alias); i++) alias = `public-${i}`;
+ return alias;
+}
+
 export function ServiceEndpointFields({ dependencies, ports, available, serviceEnabled, workloadName, disabled, onChange }: {
  dependencies: Dependency[]; ports: EndpointPort[]; available: boolean; serviceEnabled: boolean;
  workloadName: string; disabled: boolean; onChange(dependencies: Dependency[]): void;
@@ -13,8 +19,7 @@ export function ServiceEndpointFields({ dependencies, ports, available, serviceE
  const choices = endpointPorts(ports);
  const label = (key: string) => t(`workloads.endpoint.${key}`);
  function add(port: string) {
-  let alias = 'public'; for (let i = 2; dependencies.some(d => d.alias === alias); i++) alias = `public-${i}`;
-  onChange([...dependencies, {alias, type: 'endpoint', className: '', sharedId: '', params: {name: workloadName, port, path: '/'}}]);
+  onChange([...dependencies, {alias: endpointAlias(dependencies), type: 'endpoint', className: '', sharedId: '', params: {name: workloadName, port, path: '/'}}]);
  }
  function set(key: string, value: string) { onChange(dependencies.map(d => d === endpoint ? {...d, params: {...d.params, [key]: value}} : d)); }
  return <div className="editor-grid" role="group" aria-label={label('title')}>

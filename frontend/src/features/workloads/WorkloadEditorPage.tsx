@@ -26,7 +26,7 @@ import { buildRowContext } from './rowContext';
 import { t } from '../../shared/i18n';
 import { autoClass, classChoiceMissing } from '../../shared/classChoices';
 import { sharedResources, sharedSelectionProblem } from './sharedResources';
-import { ServiceEndpointFields, endpointPorts } from './ServiceEndpointFields';
+import { ServiceEndpointFields, endpointAlias, endpointPorts } from './ServiceEndpointFields';
 
 import { ProbeFields, type Probe } from './ProbeFields';
 type ContainerForm = { editorId: number; ports?: {name: string; containerPort: number; protocol?: string}[]; securityContext?: SecurityContext; role?: 'app' | 'init' | 'sidecar'; initOrder?: number; workingDir?: string; readinessProbe?: Probe; livenessProbe?: Probe; startupProbe?: Probe; command: string[]; args: string[]; name: string; image: string; cpuRequest: string; memoryRequest: string; cpuLimit: string; memoryLimit: string; bindings: Binding[] };
@@ -428,8 +428,13 @@ export function WorkloadEditorPage({ application, environment, workloadId, selec
   function closeDialog() { if (dialog && dialog.type !== 'storage' && dialog.rowId) setFocusRequest({ rowId: dialog.rowId, field: 'key' }); setDialog(undefined); }
   // A configuration reply of the scope the dialog opened in refreshes the catalog; any other scope drops it.
   function acceptConfiguration(at: number) { return (config: Configuration) => { if (at === scope.current) setCatalog(readyCatalog(config)); }; }
-  function updateDependency(index: number, patch: Partial<Dependency>) {
+  function updateDependency(index: number, change: Partial<Dependency>) {
     const previous = form.dependencies[index];
+    // The endpoint row moves to Networking, which has no alias input (EP-01).
+    const others = form.dependencies.filter((_, i) => i !== index);
+    const alias = change.alias ?? previous?.alias ?? '';
+    const patch = change.type === 'endpoint' && (dependencyAliasesProblem([{ ...emptyDependency(), alias }]) || others.some((item) => item.alias === alias))
+      ? { ...change, alias: endpointAlias(others) } : change;
     const changed = patch.type !== undefined && patch.type !== previous?.type;
     updateForm({ ...form, dependencies: form.dependencies.map((item, i) => i === index ? { ...item, ...patch } : item),
       containers: form.containers.map((container) => ({ ...container, bindings: container.bindings.map((row) => row.source === 'RESOURCE' && row.alias === previous?.alias ? { ...row, ...(patch.alias !== undefined ? { alias: patch.alias } : {}), ...(changed ? { resourceChanged: true } : {}) } : row) })) });

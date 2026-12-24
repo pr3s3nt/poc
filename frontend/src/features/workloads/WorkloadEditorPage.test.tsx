@@ -530,6 +530,29 @@ it('shows networking and dependencies immediately and saves an explicitly reques
  expect(saved?.workload.service.ports.http).toEqual({port:8080,targetPort:8080});
 });
 
+it('gives an endpoint chosen as a resource type a valid alias, since Networking has no alias input', async () => {
+ let saved: {workload: {resources: Record<string, unknown>; service: {ports: Record<string, unknown>}}} | undefined;
+ vi.stubGlobal('fetch',vi.fn(async (input:string|URL|Request,init?:RequestInit)=>{
+  const url=String(input);
+  if(url.endsWith('/resource-types'))return Response.json({resourceTypes:[{key:'endpoint',classes:[],inputs:[{name:'name',type:'string',required:true},{name:'port',type:'string',required:true},{name:'path',type:'string'}],outputs:[{name:'url',type:'string'}]}]});
+  if(url.endsWith('/configuration'))return Response.json({version:1,keys:[]});
+  if(init?.method==='PUT'){saved=JSON.parse(String(init.body));return Response.json({draftVersion:1,workloads:[]});}
+  return Response.json({draftVersion:0,workloads:[],templates:[]});
+ }));
+ const user=userEvent.setup();render(<WorkloadEditorPage application={application} environment="staging"/>);
+ await screen.findByLabelText('Tên Workload');
+ expect(screen.getByRole('button',{name:'+ Thêm tài nguyên'})).toBeVisible();expect(screen.getByRole('button',{name:'+ Thêm cổng'})).toBeVisible();
+ await user.type(screen.getByLabelText('Tên Workload'),'web');await user.type(screen.getByLabelText('Ảnh Container'),'nginx:1');
+ await user.click(screen.getByRole('button',{name:'+ Thêm cổng'}));await user.type(screen.getByLabelText('Tên cổng Service'),'http');await user.type(screen.getByLabelText('Cổng Service'),'8080');
+ expect(screen.queryByLabelText('Tên endpoint')).not.toBeInTheDocument();await user.click(screen.getByRole('button',{name:'+ Thêm tài nguyên'}));
+ await user.selectOptions(screen.getByLabelText('Loại tài nguyên'),'endpoint');
+ expect(screen.queryByLabelText('Alias tài nguyên')).not.toBeInTheDocument();
+ await user.type(screen.getByLabelText('Tên endpoint'),'web');await user.selectOptions(screen.getByLabelText('Cổng endpoint'),'http');
+ await user.click(screen.getByRole('button',{name:'Lưu draft Workload'}));
+ expect(saved?.workload.resources.public).toEqual({type:'endpoint',params:{name:'web',port:'http'}});
+ expect(saved?.workload.service.ports.http).toEqual({port:8080,targetPort:8080});
+});
+
 it('rejects a workload name that is not a DNS label at the field and sends nothing (UC-16 BR-01)', async () => {
   const { puts } = serve();
   const user = userEvent.setup();

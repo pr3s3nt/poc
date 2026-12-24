@@ -139,3 +139,8 @@ it('shows the workload, blocking field and next step for promotion, with fallbac
     expect((await failure()).message).toBe('Cấu hình workload chưa phù hợp để đưa lên Production.');
   }
 });
+
+it.each([502, 503, 504])('reports a code-less %s from a proxy as an interrupted connection', (status) => {
+  expect(new ApiError(status).message).toBe('Kết nối tới Console bị gián đoạn, yêu cầu có thể chưa được xử lý. Kiểm tra trạng thái hiện tại rồi thử lại.');
+  expect(new ApiError(status, 'INTERNAL_ERROR').message).toContain('Máy chủ gặp lỗi không xác định');
+});

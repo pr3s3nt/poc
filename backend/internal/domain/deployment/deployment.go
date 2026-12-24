@@ -49,9 +49,12 @@ type Deployment struct {
 	FailureReason          string `json:"failureReason,omitempty"`
 	// FailureCode is derived from FailureReason on read (never stored) so the
 	// Console can localize known summaries (UC-06 CD-10).
-	FailureCode string     `json:"failureCode,omitempty"`
-	StartedAt   time.Time  `json:"startedAt"`
-	FinishedAt  *time.Time `json:"finishedAt,omitempty"`
+	FailureCode string `json:"failureCode,omitempty"`
+	// NowServing is derived on read (never stored): the failed revision was
+	// observed running after this Deployment ended (UC-06 CD-12).
+	NowServing bool       `json:"nowServing,omitempty"`
+	StartedAt  time.Time  `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 }
 
 // ResourceStatus is the per-node execution status recorded for a Deployment.

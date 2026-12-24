@@ -93,7 +93,7 @@ async function container(n,spec){
  await startup.getByLabel('Tham số (mỗi dòng một phần tử)',{exact:true}).fill(spec.args.join('\n'));
  if(spec.cpu){const compute=await openGroup(box,'Tài nguyên tính toán');for(const[label,v]of[['Yêu cầu CPU',spec.cpu[0]],['Giới hạn CPU',spec.cpu[1]],['Yêu cầu bộ nhớ',spec.memory[0]],['Giới hạn bộ nhớ',spec.memory[1]]])await compute.getByLabel(label,{exact:true}).fill(v);}
  if(spec.port){const ports=await openGroup(box,'Cổng container');await ports.getByRole('button',{name:'Thêm cổng container',exact:true}).click();await ports.getByLabel('Tên cổng container',{exact:true}).fill('http');await ports.getByLabel('Số cổng container',{exact:true}).fill(String(spec.port));}
- if(spec.probe){const health=await openGroup(box,'Kiểm tra sức khỏe');for(const title of['Readiness HTTP path','Liveness HTTP path','Startup HTTP path']){const p=health.locator('fieldset').filter({has:page.locator('legend').getByText(title,{exact:true})});await p.getByRole('checkbox').check();await p.getByLabel('Cổng kiểm tra',{exact:true}).fill(spec.probe.port);await p.getByLabel('Đường dẫn HTTP',{exact:true}).fill(spec.probe.path);}}
+ if(spec.probe){const health=await openGroup(box,'Kiểm tra sức khỏe');for(const title of['Readiness probe','Liveness probe','Startup probe']){const p=health.locator('fieldset').filter({has:page.locator('legend').getByText(title,{exact:true})});await p.getByRole('checkbox').check();await p.getByLabel('Cổng kiểm tra',{exact:true}).fill(spec.probe.port);await p.getByLabel('Đường dẫn HTTP',{exact:true}).fill(spec.probe.path);}}
  await fillEnv(n,spec.name,spec.env);
 }
 async function authorWorkload(spec){

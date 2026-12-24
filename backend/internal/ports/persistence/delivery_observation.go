@@ -27,6 +27,17 @@ type DeliveryObservation struct {
 	ReasonCode  string             `json:"reasonCode,omitempty"`
 	StoredAt    time.Time          `json:"storedAt"`
 }
+
+// Observable reports whether the CD controller holds this revision: it was
+// acknowledged, or published with an exact receipt before its rollout failed.
+func (e DeliveryExecution) Observable() bool {
+	if e.Mutation.Status == domain.IntentAcknowledged {
+		return true
+	}
+	return e.Mutation.Status == domain.IntentFailed && e.Mutation.Action == domain.Submit &&
+		e.Receipt.IntentID == e.Mutation.ID && e.Receipt.RevisionID == e.Revision.ID
+}
+
 type DeliveryObservationRepository interface {
 	ClaimDeliveryPoll(context.Context, DeliveryPollLease, time.Time) (DeliveryPollLease, error)
 	SaveDeliveryObservation(context.Context, DeliveryPollLease, DeliveryObservation, time.Time) error

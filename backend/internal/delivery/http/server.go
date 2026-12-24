@@ -177,7 +177,24 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.lifecycleGuard(w, r) {
 		return
 	}
-	s.mux.ServeHTTP(w, r)
+	s.mux.ServeHTTP(&routedWriter{ResponseWriter: w, request: r}, r)
+}
+
+// routedWriter lets writeError name the matched route of an unclassified error.
+type routedWriter struct {
+	http.ResponseWriter
+	request *http.Request
+}
+
+// Unwrap keeps http.ResponseController working on the original writer.
+func (w *routedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// routeOf returns the route pattern, never the path, query or its values.
+func routeOf(w http.ResponseWriter) string {
+	if routed, ok := w.(*routedWriter); ok && routed.request.Pattern != "" {
+		return routed.request.Pattern
+	}
+	return "unknown"
 }
 
 func (s *Server) routes() {
@@ -335,6 +352,8 @@ type environmentView struct {
 	Endpoints            []endpointView `json:"endpoints,omitempty"`
 	DeploymentStatus     string         `json:"deploymentStatus,omitempty"`
 	PriorRevisionServing bool           `json:"priorRevisionServing,omitempty"`
+	// FailedRevisionServing: the revision reported FAILED is running now (UC-06 CD-12).
+	FailedRevisionServing bool `json:"failedRevisionServing,omitempty"`
 }
 
 type endpointView struct {
@@ -487,6 +506,9 @@ func (s *Server) handleApplications(w http.ResponseWriter, r *http.Request) {
 		for _, e := range envs {
 			envView := s.environmentViewOf(r.Context(), a.OrganizationKey, e)
 			envView.DeploymentStatus, envView.PriorRevisionServing = s.environmentDeploymentStatus(r.Context(), a.OrganizationKey, e)
+			if envView.DeploymentStatus == "FAILED" && s.failedRevisionServing(r.Context(), a.OrganizationKey, e) {
+				envView.FailedRevisionServing, envView.PriorRevisionServing = true, false
+			}
 			view.Environments = append(view.Environments, envView)
 		}
 		out = append(out, view)
@@ -659,6 +681,7 @@ func (s *Server) handleListDeployments(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, err)
 		return
 	}
+	s.markNowServing(r.Context(), identity.OrganizationKey, r.PathValue("id"), r.PathValue("env"), list)
 	writeJSON(w, http.StatusOK, map[string]any{"deployments": list})
 }
 
@@ -676,6 +699,9 @@ func (s *Server) handleGetDeployment(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, err)
 		return
 	}
+	marked := []domain.Deployment{view.Deployment}
+	s.markNowServing(r.Context(), identity.OrganizationKey, r.PathValue("id"), r.PathValue("env"), marked)
+	view.Deployment = marked[0]
 	writeJSON(w, http.StatusOK, view)
 }
 

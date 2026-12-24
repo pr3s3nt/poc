@@ -33,6 +33,7 @@ export interface EnvironmentTarget {
   activeOperation?: EnvironmentOperation;
   deploymentStatus?: 'NOT_DEPLOYED' | 'DEPLOYING' | 'DEPLOYED' | 'FAILED';
   priorRevisionServing?: boolean;
+  failedRevisionServing?: boolean;
   /** Actual public URLs of ready endpoint resources (ADR-037). */
   endpoints?: readonly EnvironmentEndpoint[];
 }

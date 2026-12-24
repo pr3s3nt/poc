@@ -339,6 +339,18 @@ it('localizes a determined rollout failure and links to the workload logs', asyn
   expect(window.location.search).toContain('workload=keycloak');
 });
 
+it('names a missing CD permission without a logs link and says when the version runs later', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(detail({
+    deployment: { ...deployment({ id: 'dep-5', status: 'FAILED', failureReason: 'x', failureCode: 'APPLY_FORBIDDEN' }), nowServing: true },
+  }))));
+  render(<DeploymentDetailsPage application={application} environment="staging" deploymentId="dep-5" />);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('CD controller thiếu quyền trong namespace');
+  expect(within(alert).queryByRole('link')).not.toBeInTheDocument();
+  expect(screen.getByText('Thất bại')).toBeInTheDocument();
+  expect(screen.getByText('Bản này hiện đã chạy')).toBeInTheDocument();
+});
+
 it('uses the same generic guidance for an unknown failure reason on a non-failed status', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json(detail({ deployment: deployment({ status: 'DEPLOYING', failureReason: 'something brand new' }) }))));
   render(<DeploymentDetailsPage application={application} environment="staging" deploymentId="dep-1" />);

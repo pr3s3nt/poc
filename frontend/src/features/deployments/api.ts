@@ -16,6 +16,8 @@ export type Deployment = {
   status: 'PLANNING' | 'PROVISIONING' | 'DEPLOYING' | 'SUCCEEDED' | 'FAILED';
   failureReason?: string;
   failureCode?: string;
+  /** The failed revision was observed running after this deployment ended. */
+  nowServing?: boolean;
   startedAt: string;
   finishedAt?: string;
 };
