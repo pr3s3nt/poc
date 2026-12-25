@@ -28,20 +28,22 @@ func (s *Server) handlePreviewPending(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, 1<<10, &req) {
 		return
 	}
-	var preview pending.Preview
+	promotion := req.SourceOperationID != ""
+	if promotion && env != "production" {
+		writeCode(w, codeInvalidRequest, "")
+		return
+	}
 	// The store follows the cluster; nobody chooses it (issue #124).
-	err := s.configurations.EnsureForPreview(r.Context(), app, env)
-	if err != nil {
+	if err := s.configurations.EnsureForPreview(r.Context(), app, env, promotion); err != nil {
 		s.writePendingError(w, err)
 		return
 	}
-	if req.SourceOperationID != "" && env == "production" {
+	var preview pending.Preview
+	var err error
+	if promotion {
 		preview, err = s.pending.PreviewPromotion(r.Context(), app, req.SourceOperationID)
-	} else if req.SourceOperationID == "" {
-		preview, err = s.pending.Preview(r.Context(), app, env)
 	} else {
-		writeCode(w, codeInvalidRequest, "")
-		return
+		preview, err = s.pending.Preview(r.Context(), app, env)
 	}
 	if err != nil {
 		reason := "UNCLASSIFIED"

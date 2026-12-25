@@ -166,7 +166,7 @@ Chọn key có sẵn không tạo bản sao giá trị; tạo tại chỗ là th
 ## Environment secret-store transitions
 
 - **BR-15:** Người dùng không chọn kho. Khi lưu Secret đầu tiên, hoặc khi Preview
-  một workload đọc output tài nguyên, hệ thống chọn kho READY của cụm mà các
+  một workload đọc output tài nguyên hay Preview promote, hệ thống chọn kho READY của cụm mà các
   Definition của Environment trỏ tới (issue #124): CA của cụm trong auth mount
   của kho trùng CA trong kubeconfig của cluster account. Kho không có CA là kho
   của chính cụm chạy Vault, chỉ dùng khi là kho duy nhất như vậy và Environment

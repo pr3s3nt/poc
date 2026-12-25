@@ -33,9 +33,10 @@ func (s *Service) EnsureSecretStore(ctx context.Context, app, env string) error 
 
 // EnsureForPreview is EnsureSecretStore for an Environment about to be planned.
 // Without a selected store it acts only when a desired workload reads resource
-// outputs, which may be secret; a missing store is then reported by the deploy
-// that really needs one.
-func (s *Service) EnsureForPreview(ctx context.Context, app, env string) error {
+// outputs, which may be secret, or on a promotion, whose workloads are not in
+// this Environment's drafts; a missing store is then reported by the deploy that
+// really needs one.
+func (s *Service) EnsureForPreview(ctx context.Context, app, env string, promotion bool) error {
 	l, err := s.load(ctx, app, env)
 	if err != nil {
 		return err
@@ -43,7 +44,7 @@ func (s *Service) EnsureForPreview(ctx context.Context, app, env string) error {
 	if l.env.Busy() {
 		return nil
 	}
-	if l.env.SecretStoreKey == "" {
+	if l.env.SecretStoreKey == "" && !promotion {
 		drafts, err := s.store.ListWorkloadDrafts(ctx, app, env)
 		if err != nil {
 			return err

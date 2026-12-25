@@ -91,14 +91,14 @@ func TestPreviewCorrectsAWrongStoreOnlyWithoutRunningWorkloads(t *testing.T) {
 	if err := f.st.UpsertWorkloadInstance(ctx, instance); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.svc.EnsureForPreview(ctx, appKey, "staging"); err != nil || f.selected(t) != "vault-a" {
+	if err := f.svc.EnsureForPreview(ctx, appKey, "staging", false); err != nil || f.selected(t) != "vault-a" {
 		t.Fatalf("running workload: %s %v", f.selected(t), err)
 	}
 	instance.Status = deployment.InstanceRemoved
 	if err := f.st.UpsertWorkloadInstance(ctx, instance); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.svc.EnsureForPreview(ctx, appKey, "staging"); err != nil || f.selected(t) != "vault-b" {
+	if err := f.svc.EnsureForPreview(ctx, appKey, "staging", false); err != nil || f.selected(t) != "vault-b" {
 		t.Fatalf("no workload: %s %v", f.selected(t), err)
 	}
 	view, err := f.svc.List(ctx, appKey, "staging")
@@ -113,7 +113,7 @@ func TestPreviewSelectsAStoreOnlyWhenAWorkloadReadsResources(t *testing.T) {
 	cluster := testCA(t)
 	f.registry.ServeCluster("vault-b", cluster)
 	f.onCluster(cluster)
-	if err := f.svc.EnsureForPreview(ctx, appKey, "staging"); err != nil || f.selected(t) != "" {
+	if err := f.svc.EnsureForPreview(ctx, appKey, "staging", false); err != nil || f.selected(t) != "" {
 		t.Fatalf("nothing needs a store: %q %v", f.selected(t), err)
 	}
 	draft := environment.WorkloadDraft{ApplicationKey: appKey, EnvironmentKey: "staging", WorkloadID: "web", State: environment.DraftUpsert,
@@ -121,8 +121,24 @@ func TestPreviewSelectsAStoreOnlyWhenAWorkloadReadsResources(t *testing.T) {
 	if err := f.st.SaveWorkloadDraft(ctx, 0, draft); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.svc.EnsureForPreview(ctx, appKey, "staging"); err != nil || f.selected(t) != "vault-b" {
+	if err := f.svc.EnsureForPreview(ctx, appKey, "staging", false); err != nil || f.selected(t) != "vault-b" {
 		t.Fatalf("got %q %v", f.selected(t), err)
+	}
+}
+
+func TestPromotionPreviewSelectsAStoreWithoutDrafts(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	cluster := testCA(t)
+	f.registry.ServeCluster("vault-b", cluster)
+	f.onCluster(cluster)
+	if err := f.svc.EnsureForPreview(ctx, appKey, "staging", true); err != nil || f.selected(t) != "vault-b" {
+		t.Fatalf("got %q %v", f.selected(t), err)
+	}
+	other := newFixture(t)
+	other.onCluster("")
+	if err := other.svc.EnsureForPreview(ctx, appKey, "staging", true); err != nil || other.selected(t) != "" {
+		t.Fatalf("an undecided cluster stays unselected: %q %v", other.selected(t), err)
 	}
 }
 
