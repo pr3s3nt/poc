@@ -131,7 +131,7 @@ func (f *fakeVault) handle(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		_, _ = w.Write([]byte(`{"data":{"kubernetes_host":"https://k8s"}}`))
+		_, _ = w.Write([]byte(`{"data":{"kubernetes_host":"https://k8s","kubernetes_ca_cert":"cluster-ca"}}`))
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}

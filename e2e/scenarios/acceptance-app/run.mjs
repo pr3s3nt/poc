@@ -32,7 +32,6 @@ function settings() {
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').slice(2);
   const appName = (env.ORCH_APP_NAME ?? `acceptance-${stamp}`).trim();
   if (!/^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/.test(appName)) throw new ConsoleError('ORCH_APP_NAME chỉ gồm chữ thường, số và dấu gạch ngang');
-  const secretStore = (env.ORCH_SECRET_STORE_NAME ?? 'K8S-4F Vault').trim();
   const delayMs = Number(env.ORCH_WORKLOAD_DELAY_MS ?? '2000');
   if (!Number.isInteger(delayMs) || delayMs < 0 || delayMs > 10000) throw new ConsoleError('ORCH_WORKLOAD_DELAY_MS phải là số nguyên 0..10000');
   const evidenceDir = env.ORCH_EVIDENCE_DIR ? resolve(env.ORCH_EVIDENCE_DIR) : '';
@@ -42,7 +41,7 @@ function settings() {
     if (!pathFromRepo.startsWith('..' + '/') && pathFromRepo !== '..') throw new ConsoleError('ORCH_EVIDENCE_DIR phải nằm ngoài repository');
     if (readdirSync(evidenceDir).length) throw new ConsoleError('ORCH_EVIDENCE_DIR phải rỗng để không ghi đè evidence cũ');
   }
-  return { developer, prefix, tag, appName, secretStore, delayMs, evidenceDir, kubeContext: (env.ORCH_KUBE_CONTEXT ?? '').trim() };
+  return { developer, prefix, tag, appName, delayMs, evidenceDir, kubeContext: (env.ORCH_KUBE_CONTEXT ?? '').trim() };
 }
 
 function writeScores(dir, { prefix, tag }) {
@@ -65,22 +64,6 @@ async function createApplication(page, name) {
   const id = new URL(page.url()).pathname.match(/\/applications\/([^/]+)$/)?.[1];
   if (!id) throw new ConsoleError('Không đọc được ID ứng dụng từ địa chỉ trang');
   return id;
-}
-
-async function selectSecretStore(page, storeName) {
-  await page.getByRole('tab', { name: 'Staging' }).click();
-  const select = page.getByLabel('Kho bí mật cho Staging');
-  await expect(select).toBeVisible();
-  let label = '';
-  await expect.poll(async () => {
-    label = (await select.locator('option').allTextContents()).find((text) => text.startsWith(`${storeName} (`)) ?? '';
-    return label;
-  }, { message: `kho bí mật "${storeName}" chưa có trong danh sách chọn` }).not.toBe('');
-  const save = page.getByRole('button', { name: 'Lưu kho bí mật' });
-  if ((await select.locator('option:checked').textContent()) === label && await save.isDisabled()) return;
-  await select.selectOption({ label });
-  await save.click();
-  await expect(save).toBeDisabled();
 }
 
 async function saveKey(page, kind, name, value) {
@@ -211,8 +194,7 @@ async function main() {
       ['ACCEPTANCE_SECRET_SHA256', createHash('sha256').update(secret).digest('hex')], ['POLL_INTERVAL_MS', '500'], ['PORT', '8080'],
     ];
     await page.getByRole('button', { name: 'Cài đặt môi trường' }).click();
-    await selectSecretStore(page, cfg.secretStore);
-    step(`Chọn kho bí mật "${cfg.secretStore}" cho staging`);
+    await page.getByRole('tab', { name: 'Staging' }).click();
     for (const [name, value] of variables) await saveKey(page, 'variable', name, value);
     await saveKey(page, 'secret', 'ACCEPTANCE_SECRET', secret);
     if ((await page.locator('body').innerText()).includes(secret)) throw new ConsoleError('Giá trị bí mật hiển thị trên trang; dừng');

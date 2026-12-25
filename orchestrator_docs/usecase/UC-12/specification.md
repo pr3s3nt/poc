@@ -165,8 +165,15 @@ Chọn key có sẵn không tạo bản sao giá trị; tạo tại chỗ là th
 
 ## Environment secret-store transitions
 
-- **BR-15:** Chưa chọn kho thì variable operations vẫn hoạt động; Secret write
-  trả 422 secretStoreKey và dẫn tới Settings. Không backfill store identity hoặc dùng legacy Vault flags; runtime chỉ resolve
+- **BR-15:** Người dùng không chọn kho. Khi lưu Secret đầu tiên, hoặc khi Preview
+  một workload đọc output tài nguyên, hệ thống chọn kho READY của cụm mà các
+  Definition của Environment trỏ tới (issue #124): CA của cụm trong auth mount
+  của kho trùng CA trong kubeconfig của cluster account. Kho không có CA là kho
+  của chính cụm chạy Vault, chỉ dùng khi là kho duy nhất như vậy và Environment
+  chưa có kho; chỉ có một kho READY thì dùng kho đó. Không xác định được thì trả
+  422 `SECRET_STORE_REQUIRED`, không đoán. Kho đã lưu nhưng sai cụm được sửa lại
+  khi Environment chưa có workload đang chạy, có copy/verify Secret; đang chạy
+  thì giữ nguyên. Variable operations không cần kho. Không backfill store identity hoặc dùng legacy Vault flags; runtime chỉ resolve
   private credential ref của kho đúng Organization.
 - **BR-16:** Chỉ PE/Admin đổi kho, và chỉ khi Environment không còn workload
   đang chạy; còn workload thì trả 409 `SECRET_STORE_LOCKED` (ADR-042,
@@ -210,8 +217,8 @@ Quy tắc shared: [ADR-012](../../architecture/decisions/ADR-012-environment-sto
   tạo lại nếu xác minh key chưa tồn tại; không khẳng định giá trị đã lưu đúng
   chỉ vì thấy cùng tên key. Không đọc secret để đối chiếu.
 - **BR-28:** Variable tạo tại chỗ lưu như UC-12 hiện hành, khác với Giá trị nhập
-  riêng container ở UC-16 BR-20. Khi chưa có Secret Store, form UC-16 hỗ trợ
-  chọn kho lần đầu theo UC-16 BR-24; không khởi chạy copy/migrate tự động.
+  riêng container ở UC-16 BR-20. Khi chưa có Secret Store, tạo Secret tự
+  chọn kho theo BR-15.
 
 ## Bulk draft secrets — issue #72
 

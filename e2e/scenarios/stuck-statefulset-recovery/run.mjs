@@ -21,7 +21,6 @@ assert(dir, 'ORCH_TEST_RUN_DIR');
 outsideRepo(dir);
 const ENV = 'staging';
 const CONTEXT = process.env.ORCH_KUBE_CONTEXT || 'kind-k8s-4f';
-const STORE = process.env.ORCH_SECRET_STORE_NAME || 'Issue68 Vault';
 const PG_DEFINITION = process.env.ORCH_POSTGRES_DEFINITION || 'issue68-postgres';
 const GOOD_PG = 'postgres:16.14-alpine@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777';
 const BAD_PG = 'postgres:16.14-alpine@sha256:' + '0'.repeat(64);
@@ -109,11 +108,6 @@ async function createApplication(ui, name) {
   await ui.page.goto(`${ui.baseURL}/ui/applications/new`);
   await ui.page.getByLabel('Tên dịch vụ', { exact: true }).fill(name);
   const app = (await ui.submit('/applications', 'POST', ui.page.getByRole('button', { name: 'Tạo dịch vụ', exact: true }))).application;
-  const store = (await ui.get('/secret-store-choices')).secretStores.find((s) => s.name === STORE);
-  assert(store, 'secret store ' + STORE);
-  await ui.page.goto(`${ui.baseURL}/ui/applications/${app.key}/settings?environment=${ENV}`);
-  await ui.page.getByLabel('Kho bí mật cho Staging', { exact: true }).selectOption(store.key);
-  await ui.submit(base(app) + '/secret-store', 'PUT', ui.page.getByRole('button', { name: 'Lưu kho bí mật', exact: true }));
   return app;
 }
 
@@ -225,7 +219,7 @@ async function ensureApp(key, prefix) {
     const name = `${prefix}-${Date.now().toString(36)}`;
     state[key] = { app: await createApplication(dev, name), name };
     save();
-    pass(`Developer created Application ${name} and selected ${STORE}`);
+    pass(`Developer created Application ${name}`);
   }
   return { dev, app: state[key].app };
 }

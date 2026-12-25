@@ -26,7 +26,6 @@ type Options = {
   workloads?: WorkloadItem[];
   types?: ResourceType[];
   secretStoreKey?: string;
-  stores?: { key: string; name: string; provider: string; status: string }[];
   create?: (body: Record<string, unknown>, call: number) => Response | Promise<Response>;
   put?: (call: number) => Response | Promise<Response>;
   parse?: Record<string, unknown>;
@@ -37,7 +36,7 @@ function serve(options: Options = {}) {
   const calls: Call[] = [];
   let keys = [...(options.keys ?? catalogKeys)];
   let version = 1;
-  let store = options.secretStoreKey ?? 'vault-a';
+  const store = options.secretStoreKey ?? 'vault-a';
   let creates = 0;
   const configuration = () => ({ applicationKey: 'catalog', environmentKey: 'staging', version, secretStoreKey: store || undefined, keys });
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -54,8 +53,6 @@ function serve(options: Options = {}) {
       return Response.json(configuration(), { status: 201 });
     }
     if (url.endsWith('/configuration')) return Response.json(configuration());
-    if (url.endsWith('/secret-store-choices')) return Response.json({ secretStores: options.stores ?? [] });
-    if (url.endsWith('/secret-store') && method === 'PUT') { store = String(body!.secretStoreKey); return Response.json({ environment: { key: 'staging', version: 3, secretStoreKey: store, targetGeneration: 0, draftVersion: 0 }, changed: true, copiedSecrets: 0 }); }
     if (url.endsWith('/resource-types')) return Response.json({ resourceTypes: (options.types ?? []).map((type) => ({ classes: [], ...type })) });
     if (url.endsWith('/workloads/parse')) return Response.json({ workload: options.parse });
     if (method === 'PUT') return options.put ? options.put(calls.filter((call) => call.method === 'PUT').length) : Response.json({ draftVersion: 2, workloads: [] });
@@ -379,38 +376,20 @@ it('keeps the form and does not retry on a stale or busy create', async () => {
 });
 
 
-it('lets a missing store be chosen and saved in the dialog before the secret is created', async () => {
-  const api = serve({ secretStoreKey: '', stores: [{ key: 'vault-a', name: 'Vault A', provider: 'vault', status: 'READY' }, { key: 'vault-b', name: 'Vault B', provider: 'vault', status: 'PENDING' }] });
+it('creates a secret without asking for a secret store', async () => {
+  const api = serve({ secretStoreKey: '' });
   const user = userEvent.setup();
   await newWorkload(user);
   await addRow(user, 1, 'TOKEN', 'Bí mật');
   await create(user, 'Tạo bí mật');
   const dialog = screen.getByRole('dialog', { name: 'Tạo bí mật' });
   await user.type(within(dialog).getByLabelText('Giá trị bí mật'), 'v');
-  expect(within(dialog).getByRole('button', { name: 'Tạo và chọn' })).toBeDisabled();
-  expect(await within(dialog).findByRole('option', { name: 'Vault A (vault-a)' })).toBeInTheDocument();
-  expect(within(dialog).queryByRole('option', { name: /Vault B/ })).not.toBeInTheDocument();
-  await user.selectOptions(within(dialog).getByLabelText('Kho bí mật'), 'vault-a');
-  await user.click(within(dialog).getByRole('button', { name: 'Lưu kho bí mật' }));
-  await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Tạo và chọn' })).toBeEnabled());
-  expect(api.calls.some((call) => call.method === 'PUT' && call.url.endsWith('/secret-store'))).toBe(true);
+  expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
   await user.click(within(dialog).getByRole('button', { name: 'Tạo và chọn' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(api.creates()[0]!.body).toMatchObject({ name: 'TOKEN', kind: 'SECRET' });
 });
 
-
-it('explains that no ready store exists and still allows the other rows to be edited', async () => {
-  serve({ secretStoreKey: '', stores: [] });
-  const user = userEvent.setup();
-  await newWorkload(user);
-  await addRow(user, 1, 'TOKEN', 'Bí mật');
-  await create(user, 'Tạo bí mật');
-  expect(await within(screen.getByRole('dialog')).findByText('Chưa có kho bí mật sẵn sàng.')).toBeInTheDocument();
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hủy' }));
-  await addRow(user, 2, 'OTHER', 'Giá trị nhập');
-  expect(table().getByLabelText('Giá trị nhập, dòng 2')).toBeEnabled();
-});
 
 
 it('applies the late reply of a running create to the row that opened the dialog and keeps the dialog open until then', async () => {

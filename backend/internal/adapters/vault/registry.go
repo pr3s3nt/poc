@@ -168,7 +168,19 @@ func (r *Registry) CheckWorkloadAuth(ctx context.Context, org, key string) error
 	return p.CheckWorkloadAuth(ctx, "check")
 }
 
-var _ configport.Registry = (*Registry)(nil)
+var (
+	_ configport.Registry              = (*Registry)(nil)
+	_ configport.WorkloadClusterReader = (*Registry)(nil)
+)
+
+// WorkloadClusterCA implements configport.WorkloadClusterReader.
+func (r *Registry) WorkloadClusterCA(ctx context.Context, org, key string) (string, error) {
+	p, _, err := r.provider(ctx, org, key)
+	if err != nil {
+		return "", err
+	}
+	return p.workloadClusterCA(ctx)
+}
 
 // PurgeValues deletes, by exact reference, the value objects of one
 // Application Environment in one store (UC-18 MS-08): the given Secret value

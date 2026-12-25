@@ -71,12 +71,8 @@ workload áp dụng sau Lưu → Xem trước → Triển khai.” Thay staging 
   là draft chưa lưu; key đã nằm trong Settings. Hủy workload không xóa key này.
 - Existing key cùng tên: báo trùng, cho **Dùng key hiện có** sau reload/review
   nếu đúng loại; không ghi đè. Muốn sửa giá trị key dùng chung thì dùng Settings.
-- Nếu chưa chọn kho, dialog Bí mật hiện selector **Kho bí mật** từ READY stores
-  và nút **Lưu kho bí mật** (mọi vai trò có quyền với app). Chỉ bật Tạo và chọn sau lưu kho thành công. Không
-  có kho phù hợp: báo “Chưa có kho bí mật sẵn sàng”, cho tải lại hoặc hủy; các
-  dòng khác vẫn sửa được. Không có quyền đăng ký kho hạ tầng trong form này.
-- Kho đã chọn: chỉ hiện tên; đổi kho qua Settings vì có flow copy/verify riêng.
-  Lưu kho rồi tạo key lỗi phải giữ và hiển thị kho đã lưu, không ngầm rollback.
+- Dialog Bí mật không hiện kho; hệ thống tự chọn (BR-24). Không có kho cho cụm:
+  báo lỗi nhờ kỹ sư nền tảng đăng ký kho; các dòng khác vẫn sửa được.
 - Busy/stale/network xử lý theo [states](states.md); không replay POST sau GET.
 
 ## Thêm tài nguyên ngay từ dòng biến

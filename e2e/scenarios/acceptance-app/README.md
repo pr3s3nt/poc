@@ -54,7 +54,6 @@ npm run acceptance-app
 | `ORCH_APP_NAME` | `acceptance-<yymmddhhmm>` | Tên và subdomain Application mới |
 | `ORCH_DEVELOPER_USERNAME` | `developer` | Tài khoản developer |
 | `ORCH_DEVELOPER_PASSWORD_FILE` | file của `ORCH_PLATFORM_PASSWORD_FILE` | Mật khẩu developer |
-| `ORCH_SECRET_STORE_NAME` | `K8S-4F Vault` | Kho bí mật chọn cho staging |
 | `ORCH_KUBE_CONTEXT` | rỗng | Có giá trị thì mở trang ứng dụng qua port-forward để kiểm tra |
 | `ORCH_APP_NAMESPACE` | `app-<application-id>-staging` | Namespace của frontend khi port-forward |
 | `ORCH_WORKLOAD_DELAY_MS` | `2000` | Dừng trước/sau mỗi thao tác tạo workload; 0..10000 ms. Sau import, xem form nếu giữ được đầy đủ Workload; nếu form khóa thì đọc cấu hình import |

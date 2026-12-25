@@ -29,6 +29,8 @@ type Registry struct {
 	deleteFail map[string]bool
 	// authFail makes CheckWorkloadAuth fail for the store key.
 	authFail map[string]bool
+	// clusterCA is the CA each store's Kubernetes login serves.
+	clusterCA map[string]string
 	// Bundles records bundle requests per delivery store (no values).
 	Bundles []configport.BundleRequest
 	// Access records agent-delivery requests per store (no values).
@@ -37,7 +39,7 @@ type Registry struct {
 
 // NewRegistry returns a registry backed by the persisted store metadata.
 func NewRegistry(stores persistence.SecretStoreRepository) *Registry {
-	return &Registry{stores: stores, providers: map[string]*Provider{}, writeBudget: map[string]int{}, readFail: map[string]bool{}, deleteFail: map[string]bool{}, authFail: map[string]bool{}}
+	return &Registry{stores: stores, providers: map[string]*Provider{}, writeBudget: map[string]int{}, readFail: map[string]bool{}, deleteFail: map[string]bool{}, authFail: map[string]bool{}, clusterCA: map[string]string{}}
 }
 
 func (r *Registry) describe(ctx context.Context, org, key string) (secretstore.Store, error) {
@@ -74,6 +76,20 @@ func (r *Registry) FailWorkloadAuth(storeKey string, fail bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.authFail[storeKey] = fail
+}
+
+// ServeCluster records the cluster CA a store's Kubernetes login serves.
+func (r *Registry) ServeCluster(storeKey, ca string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.clusterCA[storeKey] = ca
+}
+
+// WorkloadClusterCA implements configport.WorkloadClusterReader.
+func (r *Registry) WorkloadClusterCA(_ context.Context, _, storeKey string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.clusterCA[storeKey], nil
 }
 
 // Values returns how many values the store currently holds.

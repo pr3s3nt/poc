@@ -29,7 +29,12 @@ func (s *Server) handlePreviewPending(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var preview pending.Preview
-	var err error
+	// The store follows the cluster; nobody chooses it (issue #124).
+	err := s.configurations.EnsureForPreview(r.Context(), app, env)
+	if err != nil {
+		s.writePendingError(w, err)
+		return
+	}
 	if req.SourceOperationID != "" && env == "production" {
 		preview, err = s.pending.PreviewPromotion(r.Context(), app, req.SourceOperationID)
 	} else if req.SourceOperationID == "" {

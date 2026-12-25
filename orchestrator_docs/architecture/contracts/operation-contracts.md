@@ -362,7 +362,8 @@ does not read secret values or resolve resource outputs.
 
 - Use cases: UC-05/06/07 with pending UC-12/UC-16 changes. Preview is read-only
   and identifies every affected workload, including those whose selected workload renderer changed and those referencing changed
-  values; missing keys/Services block Deploy.
+  values; missing keys/Services block Deploy. Before it, HTTP Preview may select or
+  correct the Environment's secret store (UC-12 BR-15); it writes nothing else.
 - Deploy requires the exact preview token and rejects any changed draft,
   configuration revision or base Deployment Set/version. It pins a separate
   immutable Vault bundle with only the selected keys for each affected
@@ -427,6 +428,9 @@ See [rendering contract](workload-rendering.md) for the detailed boundary.
   `/api/v1/applications/{app}/environments/{env}/secret-store` with
   `{secretStoreKey, expectedVersion, expectedConfigVersion}`; operation claim,
   immutable copy/verify, CAS selection+new desired revision. No old ref rewrite.
+  The Console has no selector: `EnsureSecretStore` applies the same operation when
+  the first Secret is written or on Preview (UC-12 BR-15); no store for the cluster
+  gives 422 `SECRET_STORE_REQUIRED`.
 - `EnvironmentTransitionService.Preview` / `Execute`: Environment-scoped
   `/connection-transition/preview` then POST `/connection-transitions` with
   server-issued preview token, destination key, mode `DEPLOY_NEW` or

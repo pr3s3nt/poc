@@ -13,8 +13,8 @@ A failed deployment names the cause the CD controller reported and says when its
 published revision runs later (UC-06 CD-12). Progress steps no longer name Fleet on
 Argo CD Environments, health check fields name each probe, an endpoint always gets
 an alias, and a proxy failure without a code reads as an interrupted connection.
-Fleet namespace permission is tracked separately; choosing a secret store by target
-cluster is not designed yet.
+The Console no longer asks for a secret store: it selects the store of the
+Environment's cluster (UC-12 BR-15). Fleet namespace permission is tracked separately.
 
 ## Backend process exhaustion and deploy recovery — issue #121 (accepted)
 

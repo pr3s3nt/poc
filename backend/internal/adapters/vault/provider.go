@@ -188,6 +188,22 @@ func (p *Provider) CheckWorkloadAuth(ctx context.Context, probe string) error {
 	return nil
 }
 
+// workloadClusterCA reads the API server CA configured on the auth mount.
+func (p *Provider) workloadClusterCA(ctx context.Context) (string, error) {
+	var config struct {
+		Data struct {
+			CA string `json:"kubernetes_ca_cert"`
+		} `json:"data"`
+	}
+	wait, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	status, err := p.request(wait, http.MethodGet, "/v1/auth/"+p.AuthMount()+"/config", nil, &config)
+	if err != nil || status != http.StatusOK {
+		return "", configport.ErrStoreUnavailable
+	}
+	return config.Data.CA, nil
+}
+
 // request performs one request with the provider token; transport errors are
 // reduced to fixed text because they can quote the URL.
 func (p *Provider) request(ctx context.Context, method, path string, body []byte, into any) (int, error) {

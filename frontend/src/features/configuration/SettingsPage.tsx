@@ -7,7 +7,6 @@ import { Button } from '../../shared/ui/Button';
 import { environmentTitle } from '../environment/labels';
 import { useEnvironmentBusy } from '../environment/useEnvironmentBusy';
 import { OperationBanner } from '../environment/OperationBanner';
-import { SecretStoreSelection } from '../environment/SecretStoreSelection';
 import { fetchEnvironment } from '../environment/api';
 import { deleteKey, getConfiguration, putKey, renameKey, type ConfigKey, type Configuration, type KeyKind } from './api';
 import { t } from '../../shared/i18n';
@@ -35,7 +34,7 @@ function describe(err: unknown): string {
   return err.message;
 }
 
-export function SettingsPage({ application, initialEnvironment = 'staging', canSelectStore = false, canPurgeDatabase = false, onTargetChange, onDeletionStarted, onDeleted }: { application: Application; initialEnvironment?: EnvironmentKey; canSelectStore?: boolean; canPurgeDatabase?: boolean; onTargetChange?(applicationId: string, environment: EnvironmentKey, target: EnvironmentTarget): void; onDeletionStarted?(applicationId: string, operationId: string): void; onDeleted?(applicationId: string): void }) {
+export function SettingsPage({ application, initialEnvironment = 'staging', canPurgeDatabase = false, onTargetChange, onDeletionStarted, onDeleted }: { application: Application; initialEnvironment?: EnvironmentKey; canPurgeDatabase?: boolean; onTargetChange?(applicationId: string, environment: EnvironmentKey, target: EnvironmentTarget): void; onDeletionStarted?(applicationId: string, operationId: string): void; onDeleted?(applicationId: string): void }) {
   const [purgingDatabase, setPurgingDatabase] = useState(false);
   const [deleting, setDeleting] = useState<'normal' | 'force'>();
   const [deletionId, setDeletionId] = useState(application.deletionOperationId);
@@ -57,7 +56,6 @@ export function SettingsPage({ application, initialEnvironment = 'staging', canS
   const [action, setAction] = useState<Action>();
   const [saving, setSaving] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
-  const [needStore, setNeedStore] = useState(false);
   // Set when a stale conflict could not reload the authoritative configuration: writes stay off until a reload succeeds.
   const [reloadNeeded, setReloadNeeded] = useState(false);
   const [notice, setNotice] = useState<Notice>();
@@ -92,7 +90,6 @@ export function SettingsPage({ application, initialEnvironment = 'staging', canS
     updateAction(undefined);
     setSaving(false);
     setError('');
-    setNeedStore(false);
     setReloadNeeded(false);
     setNotice(undefined);
     setLoading(true);
@@ -182,7 +179,7 @@ export function SettingsPage({ application, initialEnvironment = 'staging', canS
   function section(kind: KeyKind, title: string) {
     const keys = data?.keys.filter((key) => key.kind === kind) ?? [];
     return <section className="content-panel" aria-label={title}>
-      <div className="section-header"><div><h2>{title}</h2><p>{kind === 'SECRET' ? t('configuration.settings.theValueIsHiddenAfter') : t('configuration.settings.sharedByTheWorkloadsIn')}</p></div><Button disabled={busy} onClick={() => { updateAction(undefined); if (kind === 'SECRET' && !application.environments[environment].secretStoreKey) { updateForm(undefined); setNeedStore(true); return; } setNeedStore(false); updateForm({ kind, name: '', value: '' }); }}>{t('configuration.settings.addValue', { value: kind === 'SECRET' ? t('configuration.settings.secret') : t('configuration.settings.variable') })}</Button></div>
+      <div className="section-header"><div><h2>{title}</h2><p>{kind === 'SECRET' ? t('configuration.settings.theValueIsHiddenAfter') : t('configuration.settings.sharedByTheWorkloadsIn')}</p></div><Button disabled={busy} onClick={() => { updateAction(undefined); updateForm({ kind, name: '', value: '' }); }}>{t('configuration.settings.addValue', { value: kind === 'SECRET' ? t('configuration.settings.secret') : t('configuration.settings.variable') })}</Button></div>
       {keys.length === 0 ? <div className="section-empty">{t('configuration.settings.noToLowerCaseInEnvironmentYet', { toLowerCase: title.toLowerCase(), environment })}</div> : <div className="settings-table"><div className="settings-table-head"><span>{t('configuration.settings.keyName')}</span><span>{kind === 'SECRET' ? t('configuration.settings.status') : t('configuration.settings.value')}</span><span>{t('configuration.settings.usedByWorkloads')}</span><span>{t('configuration.settings.actions')}</span></div>
         {keys.map((key) => <div className="settings-table-row" key={key.name}><strong>{key.name}</strong><span className={kind === 'SECRET' ? 'muted' : ''}>{kind === 'SECRET' ? t('configuration.settings.configured') : key.value}</span><span>{key.usedBy.length ? key.usedBy.join(', ') : '—'}</span><span className="row-actions"><Button tone="quiet" disabled={busy} onClick={() => { updateAction(undefined); updateForm({ kind, name: key.name, value: kind === 'SECRET' ? '' : key.value ?? '', editing: key.name }); }}>{kind === 'SECRET' ? t('configuration.settings.update') : t('configuration.settings.edit')}</Button><Button tone="quiet" disabled={busy} onClick={() => { updateForm(undefined); updateAction({ kind: 'rename', key, newName: key.name, updateReferences: false }); }}>{t('configuration.settings.rename')}</Button><Button tone="danger" disabled={busy} onClick={() => { updateForm(undefined); updateAction({ kind: 'delete', key, newName: '', updateReferences: false }); }}>{t('configuration.settings.delete')}</Button></span></div>)}</div>}
     </section>;
@@ -192,7 +189,6 @@ export function SettingsPage({ application, initialEnvironment = 'staging', canS
   const consumers = action ? (data?.keys.find((key) => key.name === action.key.name && key.kind === action.key.kind)?.usedBy ?? action.key.usedBy) : [];
   const change = onTargetChange ?? (() => undefined);
   const title = environmentTitle(environment);
-  const hasStore = Boolean(application.environments[environment].secretStoreKey);
   return <section className="page settings-page">
     <button className="back-link" onClick={() => navigate({ name: 'application', applicationId: application.id })}>← {application.name}</button>
     <header className="page-header application-header"><div><p className="eyebrow">{t('configuration.settings.applicationSettings')}</p><h1>{t('configuration.settings.environmentSettings')}</h1><p>{t('configuration.settings.chooseTheSecretStoreOf')}</p></div>{data && data.version > 0 ? <span className="pending-pill">{t('configuration.settings.configurationVersionVVersion', { version: data.version })}</span> : null}</header>
@@ -200,8 +196,6 @@ export function SettingsPage({ application, initialEnvironment = 'staging', canS
     <OperationBanner application={application} environment={environment} onTargetChange={change} />
     <EnvironmentDefinitionVersions key={`definitions:${application.id}:${environment}`} applicationId={application.id} environment={environment} busy={busy} onSaved={deliverySaved} />
     <EnvironmentCatalogPanel key={`catalog:${application.id}:${environment}`} applicationId={application.id} environment={environment} busy={busy} onSaved={deliverySaved} />
-    <SecretStoreSelection application={application} environment={environment} configVersion={data?.version ?? 0} canSelect={canSelectStore} onTargetChange={change} onConfigurationChanged={() => setReloadCount((value) => value + 1)} />
-    {needStore && !hasStore ? <div className="form-info" role="status">{t('configuration.settings.chooseASecretStoreAbove')}</div> : null}
     {error ? <div className="form-error" role="alert">{error}{reloadNeeded ? <Button type="button" onClick={() => void retryReload()}>{t('configuration.settings.reloadConfiguration')}</Button> : null}{!data && !loading ? <Button type="button" onClick={() => { setError(''); setLoading(true); setReloadCount((value) => value + 1); }}>{t('configuration.settings.retry')}</Button> : null}</div> : null}
     {notice ? <div className="form-info" role="status">{notice.text}{notice.workloads.length ? t('configuration.settings.affectedWorkloadsValue', { value: notice.workloads.join(', ') }) : ''} {' '}{t('configuration.settings.nothingHasBeenDeployedUse')}{' '} <Button type="button" onClick={() => navigate({ name: 'application', applicationId: application.id, environment })}>{t('configuration.settings.goToPreviewChanges')}</Button></div> : null}
     {loading ? <p>{t('configuration.settings.loadingConfiguration')}</p> : null}

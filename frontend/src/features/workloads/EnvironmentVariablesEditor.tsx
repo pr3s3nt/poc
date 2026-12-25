@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../shared/ui/Button';
 import { Dialog } from '../../shared/ui/Dialog';
 import { t } from '../../shared/i18n';
-import type { Application, EnvironmentKey, EnvironmentTarget } from '../../shared/types/application';
+import type { Application, EnvironmentKey } from '../../shared/types/application';
 import { getConfiguration, type Configuration } from '../configuration/api';
 import { emptyBinding, type Binding } from './bindings';
 import { EnvironmentVariablesGrid, type EnvironmentVariablesProps } from './EnvironmentVariablesTable';
@@ -12,7 +12,6 @@ import { mergeEnvfile, parseEnvfile, serializeEnvfile, type EnvfileProblem } fro
 type Props = EnvironmentVariablesProps & {
   application: Application; environment: EnvironmentKey;
   onConfiguration(value: Configuration): void;
-  onTargetChange?(applicationId: string, environment: EnvironmentKey, target: EnvironmentTarget): void;
   editorId: number; onBlocked(id: number, value: boolean): void; onBusy(value: boolean): void;
   onReplaceSecret(id: string, binding: Binding): void;
 };
@@ -114,6 +113,6 @@ export function EnvironmentVariablesEditor(props: Props) {
       {incoming.filter(row => bindings.some(old => old.name === row.name)).map(row => <label key={row.name} className="field">{row.name}<select value={replace.has(row.name) ? 'replace' : 'keep'} onChange={event => setReplace(prev => { const next = new Set(prev); if (event.target.value === 'replace') next.add(row.name); else next.delete(row.name); return next; })}><option value="keep">{t('workloads.envfile.keep')}</option><option value="replace">{t('workloads.envfile.replace')}</option></select></label>)}
       <p>{t('workloads.envfile.mergeNote')}</p><div className="form-actions"><Button onClick={() => { setIncoming(undefined); setImportText(undefined); setProblems([]); }}>{t('workloads.createKey.cancel')}</Button><Button tone="primary" onClick={() => { publish(mergeEnvfile(bindings, incoming, replace)); setText(undefined); setProblems([]); setIncoming(undefined); setImportText(undefined); }}>{t('workloads.envfile.import')}</Button></div>
     </Dialog> : null}
-    {confirming && props.catalog.status === 'ready' ? <BulkSecretsDialog application={props.application} environment={props.environment} rows={bindings.filter(row => row.secretDraft)} catalog={props.catalog} onConfiguration={props.onConfiguration} onTargetChange={props.onTargetChange} onUncertain={(rowId, value) => { const row = bindings.find(item => item.id === rowId); if (row) props.onReplaceSecret(rowId, { ...row, secretUncertain: value }); }} onReplace={(rowId, next) => { setText(undefined); props.onReplaceSecret(rowId, next); }} onBusy={value => { setBulkBusy(value); props.onBusy(value); }} onClose={() => setConfirming(false)} /> : null}
+    {confirming && props.catalog.status === 'ready' ? <BulkSecretsDialog application={props.application} environment={props.environment} rows={bindings.filter(row => row.secretDraft)} catalog={props.catalog} onConfiguration={props.onConfiguration} onUncertain={(rowId, value) => { const row = bindings.find(item => item.id === rowId); if (row) props.onReplaceSecret(rowId, { ...row, secretUncertain: value }); }} onReplace={(rowId, next) => { setText(undefined); props.onReplaceSecret(rowId, next); }} onBusy={value => { setBulkBusy(value); props.onBusy(value); }} onClose={() => setConfirming(false)} /> : null}
   </section>;
 }

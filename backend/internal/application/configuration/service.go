@@ -72,6 +72,7 @@ type Service struct {
 	store    persistence.Store
 	registry configport.Registry
 	ops      *envops.Manager
+	clusters ClusterAuthority
 }
 
 // NewService wires the store registry and the Environment claim manager.
@@ -218,7 +219,9 @@ func (s *Service) write(ctx context.Context, app, env, name string, kind configu
 	var provider configport.Provider
 	if kind == configuration.Secret {
 		if l.env.SecretStoreKey == "" {
-			return View{}, ErrNoStore
+			if l.env.SecretStoreKey, err = s.ensureStore(ctx, l); err != nil {
+				return View{}, err
+			}
 		}
 		provider, err = s.registry.Provider(ctx, l.org, l.env.SecretStoreKey)
 		if err != nil {

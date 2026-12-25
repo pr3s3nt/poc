@@ -56,15 +56,12 @@ Deploy.
 
 ## Secret Store Connection
 
-Selected Environment Settings displays the chosen store. Without a store, anyone
-with access sees the READY choices and **Lưu kho bí mật**; once selected only
-PE/Admin keep the selector, Developer sees the store name and a note (ADR-042).
-Unset state allows ordinary Variable edits, but Secret Add asks to select a store. Change-store is accepted only while
-the Environment has no workload (`SECRET_STORE_LOCKED` otherwise) and shows
-copying/verification, success/pending-deploy or safe error.
+Settings has no store selector: saving the first Secret selects the store of the
+Environment's cluster (BR-15). When no store serves that cluster, the form keeps
+its content and tells the user to ask a platform engineer to register one.
 No raw Secret, store token or backup content appears in the UI.
 
-## T07 — Nhãn và lựa chọn Kho bí mật
+## T07 — Nhãn và Kho bí mật
 
 Trang dùng “Cài đặt môi trường”, “Biến”, “Bí mật”, “Tên key”, “Giá trị”,
 “Workload sử dụng”, “Đổi tên”, “Xóa”, “Lưu thay đổi chờ triển khai” và
@@ -74,10 +71,8 @@ Environment và workload bị ảnh hưởng. Đổi tên có checkbox mặc đ�
 “Đổi tên và cập nhật tham chiếu”; không chọn hoặc Xóa thì người dùng tự sửa
 tham chiếu. Chọn checkbox giữ tên biến trong Container và chỉ sửa drafts.
 
-Khi chưa có kho và chỉ có một READY store hợp lệ, selector gợi ý draft chưa lưu,
-không tạo binding hoặc cho phép Secret write trước Lưu. Nhiều kho yêu cầu chọn
-tường minh. Kho đã cấu hình không bị thay; chỉ PE/Admin đổi kho khi môi trường
-không còn workload, copy/verify trước commit.
+Người dùng không chọn kho; hệ thống chọn theo BR-15. PE/Admin đổi kho qua API
+theo [runbook](../../../operations/secret-store-change.md).
 
 ## T30 rename dialog
 

@@ -139,7 +139,9 @@ từ chối trước khi publish, với lỗi rõ ràng.
 ## Thay thế
 
 - ADR-012: phần đổi kho tự phục vụ và copy giá trị khi đổi kho cho Environment
-  có workload. Phần lựa chọn kho, fencing, phiên bản cấu hình giữ nguyên.
+  có workload. Fencing và phiên bản cấu hình giữ nguyên. Người dùng không còn
+  chọn kho (issue #124): hệ thống chọn kho của cụm theo UC-12 BR-15; API đổi kho
+  dành cho PE/Admin giữ nguyên.
 - ADR-030 quyết định 8 và ADR-036: tách package theo pha cho từng workload,
   thay bằng hai unit `app`/`migrate` mỗi Environment. Fleet v0.15.2, GitRepo theo
   Application, receipt, lease, UID guard và Terraform ownership giữ nguyên.

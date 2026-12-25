@@ -44,7 +44,6 @@ if(stage==='prepare'){
   await ui.submit('/resource-definitions','POST',page.getByRole('button',{name:'Đăng ký cấu hình tài nguyên',exact:true}).first());
  }
  const current=(await ui.get('/applications/'+app.key)).application.environments.find(e=>e.key==='staging');assert(!current.activeOperation,'Recover or finish the current Operation before preparing another batch');
- if(!current.secretStoreKey){const store=(await ui.get('/secret-stores')).secretStores.find(x=>x.name==='Boutique runtime Vault');assert(store);await page.goto(c.baseURL+`/ui/applications/${app.key}/settings?environment=staging`);await page.getByLabel('Kho bí mật cho Staging',{exact:true}).selectOption(store.key);await ui.submit(base+'/secret-store','PUT',page.getByRole('button',{name:'Lưu kho bí mật',exact:true}));}
  assert(input.templateRevisionId,'An available renderer revision must be selected explicitly');
  await page.goto(c.baseURL+`/ui/applications/${app.key}/settings?environment=staging`);
  await selectDefinitionRevisions(ui,base,{'boutique-workload':input.templateRevisionId},rt);

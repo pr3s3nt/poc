@@ -28,7 +28,6 @@ const CONSOLE_NS = process.env.ORCH_CONSOLE_NAMESPACE;
 assert(CONSOLE_NS, 'ORCH_CONSOLE_NAMESPACE: namespace of the Console and its Vault');
 const TAG = process.env.ORCH_ACCEPTANCE_IMAGE_TAG || 'issue67-v1';
 const TAG2 = process.env.ORCH_ACCEPTANCE_IMAGE_TAG2 || 'issue67-v2';
-const STORE = process.env.ORCH_SECRET_STORE_NAME || 'Issue67 Vault';
 // Workload class the shared Console's workload Definition matches; empty keeps the default.
 const WORKLOAD_CLASS = process.env.ORCH_WORKLOAD_CLASS || '';
 const file = join(dir, 'state.json');
@@ -128,13 +127,7 @@ async function createApplication(ui, name) {
 
 async function openSettings(ui) {
   await ui.page.goto(`${ui.baseURL}/ui/applications/${state.app.key}/settings?environment=${ENV}`);
-  await ui.page.getByRole('heading', { name: 'Kho bí mật' }).waitFor();
-}
-
-async function selectStore(ui, storeKey) {
-  await openSettings(ui);
-  await ui.page.getByLabel('Kho bí mật cho ' + ENV_LABEL, { exact: true }).selectOption(storeKey);
-  await ui.submit(base() + '/secret-store', 'PUT', ui.page.getByRole('button', { name: 'Lưu kho bí mật', exact: true }));
+  await ui.page.getByRole('heading', { name: 'Bí mật', exact: true }).waitFor();
 }
 
 async function saveKey(ui, kind, name, value) {
@@ -387,18 +380,6 @@ async function prepare() {
     save();
     pass(`Developer created Application ${name}`);
   }
-  // ADR-042: the developer selects the first store, then cannot change it.
-  const store = (await dev.get('/secret-store-choices')).secretStores.find((s) => s.name === STORE);
-  assert(store, 'secret store ' + STORE);
-  const appView = (await dev.get('/applications/' + state.app.key)).application;
-  if (!appView.environments.find((e) => e.key === ENV).secretStoreKey) await selectStore(dev, store.key);
-  await openSettings(dev);
-  if (!developerIsPlatform()) {
-    await dev.page.getByText('Kho bí mật đã chọn thì chỉ Kỹ sư nền tảng hoặc Quản trị viên đổi được.').waitFor();
-    assert.equal(await dev.page.getByLabel('Kho bí mật cho ' + ENV_LABEL, { exact: true }).count(), 0, 'developer must not change a selected store');
-  }
-  await shot(dev, 'developer-store');
-  pass(`${developerConfig().username} selected ${STORE} for ${ENV}${developerIsPlatform() ? '' : ' and then sees it read-only'}`);
 
   const secret = randomBytes(24).toString('hex');
   state.secretHashes = [createHash('sha256').update(secret).digest('hex')];

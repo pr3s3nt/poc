@@ -118,9 +118,9 @@ Run these steps once for each cluster, with `<c>` a short cluster name.
    The store must verify ready. Register one store per cluster, all with
    the same backend address.
 
-5. **Environments.** Select the store of the cluster an Environment runs on.
-   Selecting a different store copies the existing secret values (operation
-   `STORE_COPY`).
+5. **Environments.** Nothing to select. The Console picks the store whose auth
+   mount has the `kubernetes_ca_cert` of the Environment's cluster, so step 2
+   must set it. See [secret store change](secret-store-change.md).
 
 ## Check
 

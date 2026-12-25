@@ -53,7 +53,7 @@ owns shared transition/admission/recovery design.
 
 ## Environment Settings flow
 
-- **ES-01:** Hiển thị hai mục Deployment Connection và Secret Store Connection,
+- **ES-01:** Hiển thị Deployment Connection (kho bí mật do hệ thống chọn, UC-12 BR-15),
   version hiện tại, pending/runtime destinations và operation đang chạy nếu có.
 - **ES-02:** Load safe READY Organization choices cho từng loại; không auto-select default.
 - **ES-03:** Developer chọn đích và Save với expectedVersion. Có thể đổi sau lưu.
@@ -89,8 +89,8 @@ owns shared transition/admission/recovery design.
   bypass selection validation/operation ownership. Không giữ DB transaction khi gọi mạng.
 - **BR-09:** Settings/config/draft thay đổi làm Preview cũ hết hiệu lực. Deploy
   admission kiểm tra đầy đủ snapshot và claim operation trong một transaction.
-- **BR-10:** Draft/variable editing được phép trước chọn đích. Secret write cần
-  kho đã chọn; Preview/Deploy cần execution target và secret store nếu có secret.
+- **BR-10:** Draft/variable editing được phép trước chọn đích. Secret write tự
+  chọn kho của cụm (UC-12 BR-15); Preview/Deploy cần execution target và secret store nếu có secret.
 - **BR-11:** Source/destination generation tách tài nguyên/state cả khi hai keys
   dùng cùng cluster. Old deployments/resources giữ original targets. Generation 0
   giữ current ENVIRONMENT identity; product từ chối LEGACY_APPLICATION (T27).
@@ -134,7 +134,7 @@ Bản set-once ADR-011 là hành vi lịch sử đang được thay thế.
 This extends the V03 replacement to AWS after the corresponding replacement
 gates. Application creation keeps Name, two independent Environments,
 empty Sets and no external side effects/default infrastructure. Environment
-Settings manage the Secret Store/configuration, version and operation state;
+Settings manage configuration, version and operation state;
 they do not select a deployment Connection, executionProfile, account or region.
 The old deployment-target transition/migrate-data entry is retired with that
 binding. This does not introduce a new cross-target migration feature.
@@ -144,7 +144,7 @@ per-resource/workload target pins preserve the originally resolved account,
 region, cluster and namespace across update/restart/cleanup. An Environment
 without the retired binding is valid; required matching, credential/store,
 reference and readiness checks still apply before the relevant operation.
-Secret Store selection/copy, explicit versioned Save, safe errors, stale Preview
+Automatic Secret Store selection (UC-12 BR-15), store copy, explicit versioned Save, safe errors, stale Preview
 invalidation and operation owner/fence protections remain in force.
 
 After V06.08, retired deployment fields/commands must not be silently accepted

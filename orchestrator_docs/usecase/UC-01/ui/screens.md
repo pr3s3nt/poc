@@ -22,23 +22,15 @@ source cleanup action. Show the persisted authoritative destination and actual
 writer/route compensation outcome, including source quiesce failures after
 cutover. Never present a failed/partial transition as successful.
 
-Anyone with access selects the first secret store of an Environment (ADR-042);
-once selected, a Developer sees the store name and a note that only PE/Admin
-change it, while PE/Admin keep the selector.
-Changing a selected store is accepted only while the Environment has no workload;
-otherwise the selector shows `SECRET_STORE_LOCKED` and nothing changes. Secret
-values are never displayed. On a stale 409 show latest selection and require
-review/resubmit; active-operation busy is temporary.
+Settings does not ask for a secret store: the system selects the store of the
+Environment's cluster (UC-12 BR-15). Secret values are never displayed. On a
+stale 409 show the latest configuration and require review/resubmit;
+active-operation busy is temporary.
 
 ## T07 — Cài đặt môi trường (ENV-01, VI-02)
 
 Trang và dialogs dùng nhãn tiếng Việt theo glossary; tab và giá trị kỹ thuật giữ
-`staging`/`production`. Hai selector dùng tên an toàn và key kỹ thuật. Khi chưa
-có binding và chỉ có một lựa chọn READY hợp lệ, UI gợi ý lựa chọn trong draft,
-ghi rõ chưa lưu; đây không phải Organization default hoặc fallback. Chỉ nút
-Lưu gửi thay đổi với expectedVersion. Có nhiều lựa chọn thì người dùng tự chọn;
-không có lựa chọn thì hướng dẫn đăng ký đích và cho thử lại. Không đổi target
-đã cấu hình. Phạm vi triển khai/region do backend suy ra, chỉ đọc.
+`staging`/`production`. Trang không có selector kho bí mật. Phạm vi triển khai/region do backend suy ra, chỉ đọc.
 
 Các nhãn tiến trình, chuyển đích, tác động, downtime và recovery dùng tiếng Việt.
 Giữ Preview rồi xác nhận execution; migration vẫn cần xác nhận downtime và
@@ -98,12 +90,12 @@ belong to the immutable deployment view, not a legacy Settings mode.
 
 ## V03 UI/API replacement
 
-[ADR-016](../../../architecture/decisions/ADR-016-definition-selected-workload-targets.md) defines current internal placement. Remove deployment Connection selection after replacement pass; keep Secret Store/configuration/version/error/operation state. Definition authoring supports existing-cluster account choice and workload namespace/cluster references, Type params and provision flags; consumers inherit account. Score import/edit/export preserves metadata.class. Preview shows each workload/resource Definition/account/cluster/namespace and provider-first graph/batches without secrets, and blocks missing/ambiguous/mismatched/unready inputs as appropriate. No Environment target is required. Retired deployment-Connection writes fail explicitly; safe matching and stale-token gates remain. UI multi-cluster V03 unsupported error occurs before execution. Progress/readiness/errors/update/remove use per-workload targets; failure never shown as success.
+[ADR-016](../../../architecture/decisions/ADR-016-definition-selected-workload-targets.md) defines current internal placement. Remove deployment Connection selection after replacement pass; keep configuration/version/error/operation state. Definition authoring supports existing-cluster account choice and workload namespace/cluster references, Type params and provision flags; consumers inherit account. Score import/edit/export preserves metadata.class. Preview shows each workload/resource Definition/account/cluster/namespace and provider-first graph/batches without secrets, and blocks missing/ambiguous/mismatched/unready inputs as appropriate. No Environment target is required. Retired deployment-Connection writes fail explicitly; safe matching and stale-token gates remain. UI multi-cluster V03 unsupported error occurs before execution. Progress/readiness/errors/update/remove use per-workload targets; failure never shown as success.
 
 
 ## V04–V06 final Settings replacement
 
-The final V06 Settings view retains Secret Store selection, configuration,
+The final V06 Settings view retains configuration,
 version and safe operation/error state. Remove deployment Connection/account/
 region/profile selectors, the transition/migrate-data form and its actions after
 replacement PASS. Application home explains that Definitions/references determine

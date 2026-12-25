@@ -1,52 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, isBusy, isStaleConflict } from '../../shared/api/client';
-import { toTarget } from '../../shared/api/environment';
-import type { Application, EnvironmentKey, EnvironmentTarget } from '../../shared/types/application';
+import type { Application, EnvironmentKey } from '../../shared/types/application';
 import { Button } from '../../shared/ui/Button';
 import { Dialog } from '../../shared/ui/Dialog';
 import { createKey, getConfiguration, type Configuration } from '../configuration/api';
-import { listStoreChoices, setSecretStore, type StoreChoice } from '../environment/api';
 import { changeSource, type Binding, type KeyCatalog } from './bindings';
 import { t } from '../../shared/i18n';
 
 type Status = 'pending' | 'created' | 'reused' | 'failed' | 'unknown';
-export function BulkSecretsDialog({ application, environment, rows, catalog, onConfiguration, onReplace, onTargetChange, onBusy, onUncertain, onClose }: {
+export function BulkSecretsDialog({ application, environment, rows, catalog, onConfiguration, onReplace, onBusy, onUncertain, onClose }: {
   application: Application; environment: EnvironmentKey; rows: Binding[]; catalog: Extract<KeyCatalog, { status: 'ready' }>;
   onConfiguration(value: Configuration): void; onReplace(id: string, binding: Binding): void;
-  onTargetChange?(applicationId: string, environment: EnvironmentKey, target: EnvironmentTarget): void;
   onUncertain(id: string, value: boolean): void;
   onBusy(value: boolean): void; onClose(): void;
 }) {
   const [items, setItems] = useState(() => rows.map(row => ({ row, name: row.name, status: (row.secretUncertain ? 'unknown' : 'pending') as Status, reuse: false })));
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [reviewed, setReviewed] = useState(false);
-  const [stores, setStores] = useState<StoreChoice[]>([]), [storeStatus, setStoreStatus] = useState('loading'), [picked, setPicked] = useState('');
   const alive = useRef(true);
   const mutations = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   function markBusy(value: boolean) { mutations.current = value; setBusy(value); onBusy(value); }
-  async function loadStores() {
-    setStoreStatus('loading');
-    try { const choices = await listStoreChoices(); if (alive.current) { setStores(choices.filter(store => store.status === 'READY')); setStoreStatus('ready'); } }
-    catch { if (alive.current) setStoreStatus('error'); }
-  }
-  useEffect(() => {
-    if (catalog.secretStoreKey) return;
-    let cancelled = false;
-    listStoreChoices().then(choices => { if (!cancelled) { setStores(choices.filter(store => store.status === 'READY')); setStoreStatus('ready'); } }).catch(() => { if (!cancelled) setStoreStatus('error'); });
-    return () => { cancelled = true; };
-  }, [catalog.secretStoreKey]);
-  async function saveStore() {
-    if (mutations.current || !picked) return;
-    markBusy(true); setError('');
-    try {
-      const result = await setSecretStore(application.id, environment, picked, application.environments[environment].version, catalog.version);
-      if (!alive.current) return;
-      onTargetChange?.(application.id, environment, toTarget(result.environment));
-      const config = await getConfiguration(application.id, environment);
-      if (alive.current) onConfiguration(config);
-    } catch (err) { if (alive.current) setError(err instanceof ApiError ? err.message : t('workloads.createKey.storeUnknown')); }
-    finally { if (alive.current) markBusy(false); }
-  }
   async function review() {
     if (mutations.current) return;
     markBusy(true); setError('');
@@ -63,7 +36,7 @@ export function BulkSecretsDialog({ application, environment, rows, catalog, onC
   const pending = items.filter(item => item.status !== 'created' && item.status !== 'reused');
   const invalid = pending.some(item => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(item.name) || !item.row.value || item.row.value.includes('\u0000') || items.some(other => other.row.id !== item.row.id && other.name === item.name) || item.status === 'unknown' && !item.reuse || catalog.keys.some(key => key.name === item.name && (key.kind !== 'SECRET' || !item.reuse)));
   async function submit() {
-    if (mutations.current || invalid || !catalog.secretStoreKey) return;
+    if (mutations.current || invalid) return;
     markBusy(true); setError('');
     let version = catalog.version;
     for (const item of pending) {
@@ -91,12 +64,6 @@ export function BulkSecretsDialog({ application, environment, rows, catalog, onC
   const title = t('workloads.envfile.confirmSecrets');
   return <Dialog label={title} busy={busy} onClose={onClose}>
     <h2>{title}</h2><p>{t('workloads.createKey.scope', { application: application.name, environment })}</p>
-    {!catalog.secretStoreKey ? <fieldset disabled={busy}><legend>{t('workloads.createKey.storeLegend')}</legend>
-      {storeStatus !== 'ready' ? <p role="status">{t(`workloads.createKey.${storeStatus === 'loading' ? 'storesLoading' : 'storesError'}`)}</p> : null}
-      {storeStatus === 'ready' && !stores.length ? <p>{t('workloads.createKey.noStore')}</p> : null}
-      <label className="field">{t('workloads.createKey.storeLabel')}<select value={picked} onChange={event => setPicked(event.target.value)}><option value="">{t('workloads.createKey.storeChoose')}</option>{stores.map(store => <option key={store.key} value={store.key}>{store.name}</option>)}</select></label>
-      <Button disabled={!picked} onClick={() => void saveStore()}>{t('workloads.createKey.storeSave')}</Button><Button onClick={() => void loadStores()}>{t('workloads.createKey.reload')}</Button>
-    </fieldset> : null}
     <div className="envfile-secret-list">{items.map(item => {
       const done = item.status === 'created' || item.status === 'reused';
       const existing = catalog.keys.find(key => key.name === item.name);
@@ -107,6 +74,6 @@ export function BulkSecretsDialog({ application, environment, rows, catalog, onC
     })}</div>
     <p>{t('workloads.envfile.secretBoundary', { environment })}</p>
     {error ? <p className="form-error" role="alert">{error}</p> : null}
-    <div className="form-actions"><Button disabled={busy} onClick={onClose}>{t('workloads.envEntry.close')}</Button><Button disabled={busy} onClick={() => void review()}>{t('workloads.createKey.reviewConfig')}</Button><Button tone="primary" disabled={busy || invalid || !catalog.secretStoreKey || !pending.length} onClick={() => void submit()}>{t('workloads.envfile.createSecrets')}</Button></div>
+    <div className="form-actions"><Button disabled={busy} onClick={onClose}>{t('workloads.envEntry.close')}</Button><Button disabled={busy} onClick={() => void review()}>{t('workloads.createKey.reviewConfig')}</Button><Button tone="primary" disabled={busy || invalid || !pending.length} onClick={() => void submit()}>{t('workloads.envfile.createSecrets')}</Button></div>
   </Dialog>;
 }

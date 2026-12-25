@@ -12,8 +12,6 @@ const save=()=>writeFileSync(stateFile,JSON.stringify(state,null,2),{mode:0o600}
 async function advanced(){while(await page.locator('button[data-workload-advanced][aria-expanded=false]').count())await page.locator('button[data-workload-advanced][aria-expanded=false]').first().click()}
 async function group(title){await advanced();const section=page.locator('details.runtime-config-group').filter({has:page.locator('summary strong').getByText(title,{exact:true})});if(await section.count()){if(!await section.getAttribute('open').then(x=>x!==null))await section.locator('summary').first().click();return section;}throw Error('Missing configuration group '+title)}
 try {
- const application=(await ui.get('/applications/'+app)).application;const env=application.environments.find(e=>e.key==='staging');
- if(!env.secretStoreKey){const store=(await ui.get('/secret-stores')).secretStores.find(s=>s.name==='Boutique runtime Vault');assert(store);await page.goto(c.baseURL+`/ui/applications/${app}/settings?environment=staging`);await page.getByLabel('Kho bí mật cho Staging',{exact:true}).selectOption(store.key);await ui.submit(base+'/secret-store','PUT',page.getByRole('button',{name:'Lưu kho bí mật',exact:true}));}
  const existing=(await ui.get(base+'/workloads')).workloads;
  for(const w of fixture.workloads){
   const prior=existing.find(x=>x.id===w.name);

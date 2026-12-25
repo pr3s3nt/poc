@@ -59,7 +59,10 @@ reported with individual outcomes and can be retried.
 
 ## Revised provider boundary (ADR-012)
 
-Environment secret-store selection supersedes Application-wide provider. Variables
+Environment secret-store selection supersedes Application-wide provider.
+`EnsureSecretStore` selects it: `PlanningService.ClusterAccount` resolves the cluster
+account from the Definitions, and `WorkloadClusterReader` reads each store's cluster
+CA from its Vault auth mount (BR-15). Variables
 are revision values in Orchestrator; Secrets are immutable refs with owning store.
 SecretStoreResolver resolves immutable refs through their explicit owning store
 and scoped private credential reference, as well as current selection. T23

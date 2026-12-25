@@ -363,7 +363,7 @@ fencing remain current. This is code navigation. Current limits remain in CURREN
 live evidence is in the [reviewed recording](../verification/2026-10-08-environment-stores-kind.md).
 
 - [Secret Store domain](../../backend/internal/domain/secretstore/), [registration service](../../backend/internal/application/secretstores/), [Vault registry/verifier](../../backend/internal/adapters/vault/), [registration UI](../../frontend/src/features/platform/SecretStoresPage.tsx).
-- [Configuration and copy-first store switch](../../backend/internal/application/configuration/), [store selection UI](../../frontend/src/features/environment/SecretStoreSelection.tsx), [VSO delivery](../../backend/internal/adapters/kubernetes/vso.go).
+- [Configuration and copy-first store switch](../../backend/internal/application/configuration/), [automatic store selection](../../backend/internal/application/configuration/store_auto.go), [VSO delivery](../../backend/internal/adapters/kubernetes/vso.go).
 - [Operation manager and fencing tests](../../backend/internal/application/envops/), [safe heartbeat loss diagnostics regressions](../../backend/internal/application/envops/heartbeat_diagnostics_test.go), [SQL operations](../../backend/internal/adapters/postgres/operations.go), [JSON operations](../../backend/internal/adapters/store/ops.go), [persistence contracts](../../backend/internal/ports/persistence/persistence.go).
 - [Transition service/tests](https://github.com/pr3s3nt/poc/tree/512d0d305c2d556314ec90294d016a02fee3b29f/backend/internal/application/transition/), [historical Kubernetes transition adapter (removed in V06.08)](https://github.com/pr3s3nt/poc/blob/c6dad76dd10a1edb27b5c9c88773646751665ab1/backend/internal/adapters/kubernetes/transition.go), [HTTP routes](https://github.com/pr3s3nt/poc/blob/512d0d305c2d556314ec90294d016a02fee3b29f/backend/internal/delivery/http/transitions.go).
 - [Transition UI](https://github.com/pr3s3nt/poc/blob/512d0d305c2d556314ec90294d016a02fee3b29f/frontend/src/features/environment/TransitionPanel.tsx), [operation/recovery UI](../../frontend/src/features/environment/OperationBanner.tsx), [frontend transition tests](../../frontend/src/features/environment/environment.test.tsx).
@@ -391,7 +391,7 @@ resources and are not current acceptance evidence.
 [Environment Settings verification](../verification/2026-10-11-T07-environment-settings.md)
 historically traced ENV-01 and VI-02/04/05. The Connection selector was removed
 in V03.10; its old source is available at `7a00e43`. Store selection remains in
-[SecretStoreSelection](../../frontend/src/features/environment/SecretStoreSelection.tsx).
+[automatic store selection](../../backend/internal/application/configuration/store_auto.go).
 [SettingsPage](../../frontend/src/features/configuration/SettingsPage.tsx) retains
 open editors on refresh and scopes late replies; environment labels, transition
 and operation components provide Vietnamese static/accessibility text.
@@ -490,7 +490,7 @@ See [local evidence](../verification/2026-10-11-T17-existing-cluster-registratio
 - [Client](../../frontend/src/shared/api/client.ts),
   [Vietnamese mappings and metadata allowlists](../../frontend/src/shared/api/errors.ts),
   [client safety/retry tests](../../frontend/src/shared/api/client.test.ts).
-- Settings/EnvironmentConnection/SecretStoreSelection/WorkloadEditor/ApplicationHome
+- Settings/EnvironmentConnection/WorkloadEditor/ApplicationHome
   phân biệt BUSY/stale và giữ scope/edits; stale reload failure gates có tests.
 - [Headed T20 scenario](../../frontend/test/e2e/refactor-local.mjs) và
   [fake runner](../../backend/test/integration/refactor-ui-local.sh) kiểm real
@@ -1416,7 +1416,7 @@ unchanged drafts are checked by `e2e/scenarios/workload-template-versions/`.
 | Fixed workload KV v2 path, version reuse, workload role | [`vault/versioned.go`](../../backend/internal/adapters/vault/versioned.go) |
 | Fixed-identity VSO declarations | [`kubernetes/vso_versioned.go`](../../backend/internal/adapters/kubernetes/vso_versioned.go) |
 | Fleet unit paths | [`fleet/application.go`](../../backend/internal/adapters/delivery/fleet/application.go) |
-| Store selection lock | [`configuration/store_switch.go`](../../backend/internal/application/configuration/store_switch.go), [`SecretStoreSelection.tsx`](../../frontend/src/features/environment/SecretStoreSelection.tsx) |
+| Store selection lock | [`configuration/store_switch.go`](../../backend/internal/application/configuration/store_switch.go), [`store_auto.go`](../../backend/internal/application/configuration/store_auto.go) |
 | Migration init container (ADR-045 §5) | [`patches/migrate.tpl`](../../backend/template-sources/standard/patches/migrate.tpl) |
 
 ## Issue #69 execution progress

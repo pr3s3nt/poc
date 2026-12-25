@@ -95,6 +95,14 @@ type Registry interface {
 	CheckWorkloadAuth(ctx context.Context, organizationKey, storeKey string) error
 }
 
+// WorkloadClusterReader is implemented by registries whose stores name the
+// cluster their Kubernetes login serves.
+type WorkloadClusterReader interface {
+	// WorkloadClusterCA returns the PEM CA of that cluster's API server, or ""
+	// when the store relies on the cluster Vault itself runs in.
+	WorkloadClusterCA(ctx context.Context, organizationKey, storeKey string) (string, error)
+}
+
 // VerifyRequest is the private input of a registration verification.
 type VerifyRequest struct {
 	BackendAddress, Mount, AuthMount, CAPEM, Token string

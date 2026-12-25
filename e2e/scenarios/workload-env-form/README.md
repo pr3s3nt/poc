@@ -34,14 +34,13 @@ ORCH_EVIDENCE_DIR=/tmp/env-form-unique-run \
 node e2e/scenarios/workload-env-form/run.mjs
 ```
 
-`ORCH_ENV_RUN` must be unique. Secret store `k8s-4f-vault` is explicitly selected
-on initial inline Secret creation; it is never auto-selected by product code.
+`ORCH_ENV_RUN` must be unique. The product selects the secret store of
+the cluster when the first Secret is created.
 The scenario expects Vietnamese Console. It creates its own application and
 automatically generated shared PostgreSQL/Redis IDs; the worker selects the
 backend resources through the existing-resource picker. It never changes an older application.
 
-`ORCH_SECRET_STORE_KEY` optionally selects another explicitly configured store
-(default `k8s-4f-vault`). The disposable [Application deletion wrapper](../application-deletion-form/README.md)
+The disposable [Application deletion wrapper](../application-deletion-form/README.md)
 sets `ORCH_DELETE_APPLICATION=1` and its private `WM_*` verification handles to
 delete the new Application through Settings after update. This mode verifies
 native namespace/PV and exact Vault value/bundle absence. It does not retain

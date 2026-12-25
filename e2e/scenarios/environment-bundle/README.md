@@ -40,7 +40,7 @@ Fleet scenarios.
 export KUBECONFIG=<private kubeconfig> ORCH_KUBE_CONTEXT=kind-k8s-4f
 export ORCH_TEST_RUN_DIR=<private dir outside Git> ORCH_CONSOLE_NAMESPACE=<console namespace>
 export ORCH_PLATFORM_URL=<console> ORCH_PLATFORM_USERNAME=admin ORCH_PLATFORM_PASSWORD_FILE=<file> ORCH_HEADLESS=1
-# optional: ORCH_ACCEPTANCE_IMAGE_TAG, ORCH_ACCEPTANCE_IMAGE_TAG2, ORCH_SECRET_STORE_NAME, ORCH_APP_NAME
+# optional: ORCH_ACCEPTANCE_IMAGE_TAG, ORCH_ACCEPTANCE_IMAGE_TAG2, ORCH_APP_NAME
 # ORCH_WORKLOAD_CLASS=<class> when the shared workload Definition matches a class (shared Console: git-dev);
 # ORCH_ENVIRONMENT=production to run in another Environment (default staging)
 for s in users prepare deploy image secret fail rollback resync; do node e2e/scenarios/environment-bundle/run.mjs $s || break; done
@@ -51,7 +51,7 @@ node e2e/scenarios/environment-bundle/run.mjs cleanup   # when the trial is over
 
 | Stage | Checks |
 |---|---|
-| `prepare` | Developer selects the first store and then sees it read-only; keys saved; four workloads authored |
+| `prepare` | Keys saved; four workloads authored |
 | `deploy` | One Deploy of four workloads succeeds; one GitRepo watching `app`; no migration Job, the backend Pod ran init container `migrate` to completion ([ADR-045](../../../orchestrator_docs/architecture/decisions/ADR-045-argocd-gitops-delivery.md) §5); `<workload>-config-v1` VSS/Secret at Vault version 1; app checks PASS, job DONE, PVC value survives Pod recreation, scheduled receipt (1, 6, 9) |
 | `image` | Backend image only: same VSS/Secret/ServiceAccount/VaultAuth UIDs and Vault version (2) |
 | `secret` | Secret and its hash changed: Vault version 2, `-config-v2`, Pods on v2, v1 retained (3) |

@@ -61,14 +61,10 @@ export async function runBusiness({ page, context, baseURL, run, state, saveStat
     await expect(page.getByRole('heading', { name: appName, exact: true })).toBeVisible(); state.appID = new URL(page.url()).pathname.split('/').at(-1); state.appName = appName; saveState();
   });
   const app = await getApp(); const namespace = app.environments.find(e => e.key === 'staging').namespaceIdentity; state.namespace = namespace; saveState();
-  await step('Select workload Vault and the required staging CD binding through Settings', async () => {
+  await step('Select the required staging CD binding through Settings', async () => {
     if (state.firstDeployPassed) return;
     await page.goto(`${baseURL}/ui/applications/${state.appID}/settings?environment=staging`);
-    const store = page.getByLabel('Kho bí mật cho Staging', { exact: true }); await expect(store).toBeVisible();
-    const label = (await store.locator('option').allTextContents()).find(s => s.startsWith('Reconciliation workload Vault'));
-    if (!label) throw Error('Task workload Vault is not listed');
-    await store.selectOption({ label }); const saveStore = page.getByRole('button', { name: 'Lưu kho bí mật', exact: true }); if (await saveStore.isEnabled()) { await saveStore.click(); await expect(saveStore).toBeDisabled({ timeout: 120_000 }); }
-    await page.reload(); await expect(page.getByLabel('CD provider', { exact: true })).toBeEnabled();
+    await expect(page.getByLabel('CD provider', { exact: true })).toBeEnabled();
     await expect(page.getByRole('checkbox', { name: 'Dùng CD provider', exact: true })).toHaveCount(0);
     await page.getByLabel('CD provider', { exact: true }).selectOption(`${state.managedBindingID}:${state.managedBindingVersion}`);
     const save = page.getByRole('button', { name: 'Lưu thay đổi', exact: true }); if (await save.isEnabled()) { await save.click(); await expect(page.getByText('Đã lưu. Xem trước để áp dụng.', { exact: false })).toBeVisible(); }

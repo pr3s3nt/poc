@@ -31,7 +31,7 @@ in the product namespace is the technical setup shared with earlier Fleet scenar
 export KUBECONFIG=<private kubeconfig> ORCH_KUBE_CONTEXT=kind-k8s-4f
 export ORCH_TEST_RUN_DIR=<private dir outside Git> ORCH_PLATFORM_URL=<console>
 export ORCH_PLATFORM_USERNAME=admin ORCH_PLATFORM_PASSWORD_FILE=<file> ORCH_HEADLESS=1
-# optional: ORCH_SECRET_STORE_NAME, ORCH_POSTGRES_DEFINITION, ORCH_WEB_IMAGE
+# optional: ORCH_POSTGRES_DEFINITION, ORCH_WEB_IMAGE
 for s in users pg-bad pg-fix pinned guard sts-bad sts-same sts-fix; do
   node e2e/scenarios/stuck-statefulset-recovery/run.mjs $s || break
 done

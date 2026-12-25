@@ -42,12 +42,6 @@ async function shared(name, value, secret = false) {
   else { const dialog = await picker(entry); await dialog.getByRole('button', { name: 'Tạo biến', exact: true }).click(); }
   const dialog = page.getByRole('dialog', { name: secret ? 'Tạo bí mật' : 'Tạo biến', exact: true });
   await expect(dialog.getByLabel('Tên key', { exact: true })).toHaveValue(name);
-  if (secret) {
-    await expect(dialog.getByRole('combobox')).toBeVisible();
-    await dialog.getByRole('combobox').selectOption(process.env.ORCH_SECRET_STORE_KEY ?? 'k8s-4f-vault');
-    await dialog.getByRole('button', { name: 'Lưu kho bí mật', exact: true }).click();
-    await expect(dialog.getByRole('combobox')).toHaveCount(0);
-  }
   const input = dialog.getByLabel(secret ? 'Giá trị bí mật' : 'Giá trị', { exact: true });
   if (secret) await expect(input).toHaveAttribute('type', 'password');
   await input.fill(value);

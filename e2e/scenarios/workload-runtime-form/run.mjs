@@ -140,13 +140,6 @@ try {
     await addVolume('secret');
     await page.getByRole('button',{name:'Tạo bí mật cho file',exact:true}).click();
     const dialog = page.getByRole('dialog', { name: 'Tạo bí mật', exact: true });
-    await dialog.getByText('Đang tải kho bí mật…', { exact: true }).waitFor({ state: 'hidden' });
-    const store = dialog.getByRole('combobox', { name: 'Kho bí mật', exact: true });
-    if (await store.count()) {
-      const choices = await store.locator('option').evaluateAll(items => items.map(o => o.value).filter(Boolean));
-      assert(choices.length, 'No ready Secret Store'); await store.selectOption(choices[0]);
-      await dialog.getByRole('button', { name: 'Lưu kho bí mật', exact: true }).click();
-    }
     await dialog.getByLabel('Tên key', { exact: true }).fill('RUNTIME_FILE');
     const secret = randomBytes(32).toString('hex') + '\nline-two\n';
     const file = join(evidence, 'secret-input.txt'); writeFileSync(file, secret, { mode: 0o600 });

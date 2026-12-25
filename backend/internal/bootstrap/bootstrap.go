@@ -564,6 +564,7 @@ func build(ctx context.Context, opts Options, closers *[]func()) (*App, error) {
 		storeVerifier = vault.Verifier{}
 	}
 	configurations := appconfig.NewService(st, storeRegistry, operations)
+	configurations.SetClusterAuthority(appconfig.DefinitionClusterAuthority(st, planner, kubeconfigSource))
 	secretStoreService := secretstores.NewService(st, storeVerifier, connectionCredentials)
 	if opts.PlatformVault != nil && opts.SetupTokenFile == "" {
 		if err := seedPlatformVault(ctx, st, secretStoreService, opts); err != nil {

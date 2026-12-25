@@ -26,14 +26,6 @@ async function prepare() {
     await page.goto(config.baseURL + '/ui/applications/new'); await page.getByLabel('Tên dịch vụ', { exact: true }).fill('envfile-issue72');
     state.app = (await ui.submit('/applications', 'POST', page.getByRole('button', { name: 'Tạo dịch vụ', exact: true }))).application; save();
   }
-  const stores = (await ui.get('/secret-store-choices')).secretStores;
-  const store = stores.find(store => store.name === 'Dev Platform Vault'); assert(store);
-  const app = (await ui.get('/applications/' + state.app.key)).application;
-  if (!app.environments.find(env => env.key === 'staging').secretStoreKey) {
-    await page.goto(config.baseURL + `/ui/applications/${state.app.key}/settings?environment=staging`);
-    await page.getByLabel('Kho bí mật cho Staging', { exact: true }).selectOption(store.key);
-    await ui.submit(base() + '/secret-store', 'PUT', page.getByRole('button', { name: 'Lưu kho bí mật', exact: true }));
-  }
   await page.goto(config.baseURL + `/ui/applications/${state.app.key}/settings?environment=staging`);
   const current = await ui.get(base() + '/configuration');
   if (!current.keys.some(key => key.name === 'REGION')) {
